@@ -53,7 +53,7 @@ tail -f ~/zalo-beeper-bridge/logs/bridge.log   # path set in the plist
 
 A message that takes longer than `BRIDGE_SLOW_MS` (default 1500 ms) to reach Matrix also writes one `[timing] in group photo msg=N total=4210ms queue=…ms portal=…ms ghost=…ms prepare=…ms upload=…ms send=…ms store=…ms` line (phases under 1 ms are left out). `queue` is the wait behind earlier messages of the same chat, `ghost` the sender account and room membership setup, `prepare` the work before an upload or send (media download, thumbnail, content), `upload` the Matrix media upload and `send` the Matrix send (encryption included). Ids only, never message content.
 
-With `ZALO_WS_TRACE=1` the bridge also writes `[zalo:ws] cmd=… sub=… bytes=…` for every websocket frame and `[zalo:http] getCloudMessage <groupId> cursor=… msgs=N` plus the reply's cursor metadata (never message content) for every history request. Use it only to debug; it is verbose.
+With `ZALO_WS_TRACE=1` the bridge also writes `[zalo:ws] cmd=… sub=… bytes=…` for every websocket frame, `[zalo:ws] cmd N shape: …` (key names and types) for every frame of an unhandled cmd, `[zalo:ws] control act_type=… act=… shape=…` for every cmd-601 control, and `[zalo:http] getCloudMessage <groupId> cursor=… msgs=N` plus the reply's cursor metadata (never message content) for every history request. Use it only to debug; it is verbose.
 
 ## `[bridge]`
 

@@ -12,6 +12,9 @@ This repository is a fork of
 
 ### Added
 
+- `ZALO_WS_TRACE=1` now also logs the shape (key names and types, never values) of every
+  frame of an unhandled websocket cmd, not just the first, and the `act_type` / `act` and
+  shape of every cmd-601 control. This is to find the push Zalo sends while a call rings.
 - Latency trace for inbound messages. A Zalo message that takes longer than 1500 ms to reach
   Matrix (`BRIDGE_SLOW_MS` changes the limit, `0` logs every message) gets one extra line,
   `[timing] in group photo msg=N total=4210ms queue=… portal=… ghost=… prepare=… upload=… send=…`,

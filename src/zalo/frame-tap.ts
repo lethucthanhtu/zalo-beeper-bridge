@@ -127,9 +127,12 @@ export function installFrameTap(listener: unknown): void {
     if (!(data instanceof Buffer)) return original.call(ws, event);
     const header = readHeader(data);
     if (TRACE && header) console.log(`[zalo:ws] cmd=${header.cmd} sub=${header.subCmd} bytes=${data.byteLength}`);
-    if (header && !KNOWN_CMDS.has(header.cmd) && !reportedCmds.has(header.cmd)) {
-      reportedCmds.add(header.cmd);
-      console.log(`[zalo] unhandled ws cmd ${header.cmd} (subCmd ${header.subCmd}) — not bridged`);
+    if (header && !KNOWN_CMDS.has(header.cmd)) {
+      if (!reportedCmds.has(header.cmd)) {
+        reportedCmds.add(header.cmd);
+        console.log(`[zalo] unhandled ws cmd ${header.cmd} (subCmd ${header.subCmd}) — not bridged`);
+      }
+      // traced: the shape of every unknown frame, so a rare push (e.g. a ringing call) is caught
       if (TRACE) {
         const cipherKey = (listener as { cipherKey?: string }).cipherKey;
         void (async () =>
@@ -157,7 +160,10 @@ export function installFrameTap(listener: unknown): void {
       void (async () =>
         JSON.parse(data.subarray(HEADER_BYTES).toString('utf8')) as { data?: unknown; encrypt?: unknown })()
         .then((body) => decodePayload(body, cipherKey))
-        .then(recordFileDone)
+        .then((decoded) => {
+          recordFileDone(decoded);
+          if (TRACE) for (const line of describeControls(decoded)) console.log(`[zalo:ws] control ${line}`);
+        })
         .catch((err: unknown) => console.log(`[zalo:ws] control frame undecodable: ${errorMessage(err)}`));
     }
     if (header?.cmd === E2EE_DM_CMD && !reportedCmds.has(E2EE_DM_CMD)) {
@@ -166,6 +172,20 @@ export function installFrameTap(listener: unknown): void {
     }
     return original.call(ws, { ...event, data: rerouteFrame(data) });
   };
+}
+
+/**
+ * One line per control in a decoded cmd-601 payload: its `act_type` / `act` (protocol names)
+ * and the shape of its content, never values. Used with ZALO_WS_TRACE=1 to find pushes the
+ * bridge ignores, such as an incoming call while it rings.
+ */
+export function describeControls(decoded: unknown): string[] {
+  const controls = (decoded as { data?: { controls?: unknown } } | null)?.data?.controls;
+  if (!Array.isArray(controls)) return [];
+  return (controls as { content?: { act_type?: unknown; act?: unknown } }[]).map((control) => {
+    const content = control?.content;
+    return `act_type=${String(content?.act_type)} act=${String(content?.act)} shape=${describeShape(content)}`;
+  });
 }
 
 // Upload completion (`file_done` control, cmd 601). zca-js hands upload callbacks only

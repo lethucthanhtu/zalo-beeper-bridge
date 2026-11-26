@@ -50,7 +50,7 @@ tail -f ~/zalo-beeper-bridge/logs/bridge.log   # đường dẫn đặt trong pl
 | `history batch type=group\|user raw=N usable=N`             | Một trang lịch sử gần đây đã được lấy về.                                                                    |
 | `unhandled ws cmd N (subCmd N) — not bridged`               | Zalo gửi một kiểu sự kiện mà bridge không xử lý.                                                             |
 
-Với `ZALO_WS_TRACE=1`, bridge còn ghi `[zalo:ws] cmd=… sub=… bytes=…` cho mỗi frame websocket và `[zalo:http] getCloudMessage <groupId> cursor=… msgs=N` cộng với metadata cursor của phản hồi (không bao giờ có nội dung tin nhắn) cho mỗi yêu cầu lịch sử. Chỉ dùng khi debug; log này rất dài.
+Với `ZALO_WS_TRACE=1`, bridge còn ghi `[zalo:ws] cmd=… sub=… bytes=…` cho mỗi frame websocket, `[zalo:ws] cmd N shape: …` (tên khóa và kiểu dữ liệu) cho mỗi frame của cmd chưa xử lý, `[zalo:ws] control act_type=… act=… shape=…` cho mỗi control cmd 601, và `[zalo:http] getCloudMessage <groupId> cursor=… msgs=N` cộng với metadata cursor của phản hồi (không bao giờ có nội dung tin nhắn) cho mỗi yêu cầu lịch sử. Chỉ dùng khi debug; log này rất dài.
 
 ## `[bridge]`
 

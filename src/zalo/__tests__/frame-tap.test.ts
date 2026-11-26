@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { installFrameTap, readHeader, rerouteFrame } from '../frame-tap.ts';
+import { describeControls, installFrameTap, readHeader, rerouteFrame } from '../frame-tap.ts';
 
 /** Builds a websocket frame: 4-byte header (version, cmd LE, subCmd) followed by a JSON body. */
 function frame(version: number, cmd: number, subCmd: number, body = '{"data":"x","encrypt":2}'): Buffer {
@@ -34,5 +34,20 @@ describe('frame tap', () => {
     ws.onmessage({ data: frame(1, 551, 0) });
     ws.onmessage({ data: frame(1, 521, 0) });
     expect(seen).toEqual([501, 521]);
+  });
+});
+
+describe('describeControls', () => {
+  it('names each control and its shape without values', () => {
+    const decoded = {
+      data: { controls: [{ content: { act_type: 'voip', act: 'ring', data: { caller: 'secret-id', video: 1 } } }] },
+    };
+    const lines = describeControls(decoded);
+    expect(lines).toEqual([
+      'act_type=voip act=ring shape={act_type:string,act:string,data:{caller:string,video:number}}',
+    ]);
+    expect(lines.join()).not.toContain('secret-id');
+    expect(describeControls({ data: {} })).toEqual([]);
+    expect(describeControls(null)).toEqual([]);
   });
 });
