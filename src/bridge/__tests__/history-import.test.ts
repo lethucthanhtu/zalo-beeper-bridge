@@ -184,6 +184,23 @@ describe('renderExportRow', () => {
     });
   });
 
+  it('turns shared locations into a native location with a text fallback', () => {
+    const row = (message: Record<string, unknown>): ExportRow => ({ ...base, fromUid: '789', msgType: 17, message });
+    const event = renderExportRow(row({ title: 'Place', lat: '10.5', lo: 106.25 }), 'group', '123');
+    const body = '📍 [Vị trí]\nPlace\nhttps://maps.google.com/?q=10.5,106.25';
+    expect(event?.content).toEqual({ msgtype: 'm.text', body });
+    expect(event?.location).toEqual({
+      kind: 'location',
+      latitude: 10.5,
+      longitude: 106.25,
+      label: 'Place',
+      text: body,
+    });
+    // without usable coordinates it stays text only
+    expect(renderExportRow(row({ title: 'Place' }), 'group', '123')?.location).toBeUndefined();
+    expect(renderExportRow(row({ title: 'Place', lat: '0', lo: '0' }), 'group', '123')?.location).toBeUndefined();
+  });
+
   it('rewrites JPEG XL photo URLs to their JPEG twin', () => {
     expect(jxlToJpgUrl('https://photo-stal-12.zdn.vn/no/jxl/9c59/2aOb.jxl?jxlstatus=1')).toBe(
       'https://photo-stal-12.zdn.vn/no/jpg/9c59/2aOb.jpg',

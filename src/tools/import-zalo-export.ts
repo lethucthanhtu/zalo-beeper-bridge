@@ -83,6 +83,7 @@ import {
 import { downloadMatrixMedia, sniffMimetype } from '../bridge/media-fetch.ts';
 import { buildInboundMentions } from '../bridge/mentions.ts';
 import { SELF_BRIDGE_MARKER } from '../bridge/self-bridge.ts';
+import { locationContent } from '../bridge/zalo-render.ts';
 import { PortalManager } from '../bridge/portal-manager.ts';
 import { PuppetRegistry } from '../bridge/puppet-registry.ts';
 import { bridgeIdFor } from '../matrix/bridge-id.ts';
@@ -638,6 +639,10 @@ async function buildEvent(
   }
 
   const body = (event.quote && !replyTo ? quoteFallback(event.quote) : '') + event.content.body;
+  if (event.location) {
+    stats['location:native'] = (stats['location:native'] ?? 0) + 1;
+    return { type: 'm.room.message', content: { ...locationContent(event.location), body, ...replyRelation } };
+  }
   const content: Record<string, unknown> = { msgtype: event.content.msgtype, body, ...replyRelation };
   const action = event.content['com.beeper.action_message'];
   if (action) content['com.beeper.action_message'] = action;

@@ -6,7 +6,7 @@
 // m.file / m.audio); `content` is the readable text used when no copy is reachable
 // (Zalo CDN links expire ~14 days after sending).
 import { CALL_ACTIONS, callActionMessage, describeCall, type BeeperActionMessage } from '../zalo/call-message.ts';
-import type { ZaloMention } from '../zalo/types.ts';
+import type { ZaloContent, ZaloMention } from '../zalo/types.ts';
 import { isHttpUrl, joinLines, parseParams, positiveNumber } from '../util.ts';
 import { ZALO_EMOTICON_API } from './media-fetch.ts';
 import { mediaGoneBody } from './zalo-render.ts';
@@ -44,6 +44,9 @@ export type ImportQuote = {
   text: string;
 };
 
+/** A shared location with valid coordinates, in the shape the live bridge posts. */
+export type ImportLocation = Extract<ZaloContent, { kind: 'location' }>;
+
 /** One export row rendered for batch-send: text content plus optional media / preview / mentions / quote. */
 export type ImportEvent = {
   msgId: string;
@@ -54,6 +57,8 @@ export type ImportEvent = {
   content: { msgtype: 'm.text' | 'm.notice'; body: string; 'com.beeper.action_message'?: BeeperActionMessage };
   media?: ImportMedia;
   linkPreview?: LinkPreview;
+  /** shared location: posted as a native m.location (map preview), `content.body` is its fallback */
+  location?: ImportLocation;
   mentions?: ZaloMention[];
   quote?: ImportQuote;
   rawMsgType: string;
@@ -196,6 +201,7 @@ type Rendered = {
   action?: BeeperActionMessage;
   media?: ImportMedia;
   linkPreview?: LinkPreview;
+  location?: ImportLocation;
 };
 
 /**
@@ -288,11 +294,22 @@ function render(row: ExportRow): Rendered {
         },
       };
     case 17: {
-      const map =
-        attachment.lat && attachment.lo
-          ? `https://maps.google.com/?q=${asText(attachment.lat)},${asText(attachment.lo)}`
-          : '';
-      return { body: joinLines('📍 [Vị trí]', desc || title, map), notice: false };
+      // Native m.location like the live bridge: clients draw the map themselves. A Google Maps
+      // link in plain text only gets a map through URL previews, which encrypted rooms never fetch.
+      const latitude = Number(attachment.lat);
+      const longitude = Number(attachment.lo);
+      const hasCoordinates =
+        Number.isFinite(latitude) &&
+        Number.isFinite(longitude) &&
+        latitude !== 0 &&
+        longitude !== 0 &&
+        Math.abs(latitude) <= 90 &&
+        Math.abs(longitude) <= 180;
+      const map = hasCoordinates ? `https://maps.google.com/?q=${latitude},${longitude}` : '';
+      const body = joinLines('📍 [Vị trí]', desc || title, map);
+      if (!hasCoordinates) return { body, notice: false };
+      const label = desc || title || 'Vị trí được chia sẻ (shared location)';
+      return { body, notice: false, location: { kind: 'location', latitude, longitude, label, text: body } };
     }
     case 18: {
       const durationMs = positiveNumber(attachment.duration) ?? positiveNumber(params.duration);
@@ -378,7 +395,7 @@ function render(row: ExportRow): Rendered {
  */
 export function renderExportRow(row: ExportRow, threadType: 'user' | 'group', threadId: string): ImportEvent | null {
   if (!row.msgId || !row.sendDttm) return null;
-  const { body, notice, action, media, linkPreview } = render(row);
+  const { body, notice, action, media, linkPreview, location } = render(row);
   if (!body.trim()) return null;
 
   const sender: ImportSender = SYSTEM_MSG_TYPES.has(Number(row.msgType))
@@ -418,6 +435,7 @@ export function renderExportRow(row: ExportRow, threadType: 'user' | 'group', th
     },
     ...(media ? { media } : {}),
     ...(linkPreview ? { linkPreview } : {}),
+    ...(location ? { location } : {}),
     ...(mentions.length ? { mentions } : {}),
     ...(quote ? { quote } : {}),
     rawMsgType: String(row.msgType),

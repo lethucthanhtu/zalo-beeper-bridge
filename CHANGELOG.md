@@ -144,6 +144,10 @@ voice|video`), the same as mautrix-meta does since November 2026; the body ("Cuá
   refreshed when a membership event arrives (10-minute safety TTL), and appservice
   transactions that only repeat unchanged one-time key counts no longer take the crypto lock
   that encryption waits for.
+- Imported shared locations lost their map preview in encrypted rooms. The importer posted
+  them as text with a Google Maps link, which only shows a map through URL previews, and
+  encrypted rooms never fetch those. They are now native `m.location` events, the same as
+  the live bridge sends, so Beeper draws the map itself. Locations without coordinates stay text.
 - The completeness audit could pass, and `--remove-old` delete the old room, while photos
   had become text in the rebuilt room. The rebuild had already moved every store row out of
   the old room, and a chat missing from `--baseline-db` had no baseline rows, so the audit

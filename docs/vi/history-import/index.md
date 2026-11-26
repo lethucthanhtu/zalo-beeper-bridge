@@ -12,18 +12,19 @@ Mỗi cuộc trò chuyện được dựng lại thành một phòng Beeper mớ
 
 Tin nhắn được nhập hiển thị y hệt tin nhắn trực tiếp; cả hai cùng dùng `src/bridge/media-content.ts`.
 
-| Tin nhắn Zalo                                      | Trong Beeper                                                                   |
-| -------------------------------------------------- | ------------------------------------------------------------------------------ |
-| Văn bản, rich text                                 | `m.text`, @nhắc tên dạng pill, trích dẫn Zalo thành reply Matrix thật          |
-| Ảnh                                                | `m.image` (ảnh JPEG XL được chuyển sang JPEG)                                  |
-| Sticker                                            | `m.sticker` WebP động (PNG tĩnh với sticker một khung hình)                    |
-| GIF                                                | `m.image` `image/gif`                                                          |
-| Video / file / tin nhắn thoại                      | `m.video` / `m.file` / `m.audio` dạng voice note                               |
-| Thẻ liên kết                                       | văn bản + `com.beeper.linkpreviews` (tiêu đề, mô tả, ảnh thu nhỏ)              |
-| Nhật ký cuộc gọi                                   | ô cuộc gọi của Beeper (`com.beeper.action_message`)                            |
-| Vị trí, dòng hệ thống (ghim, vào nhóm, bình chọn…) | văn bản hoặc thông báo dễ đọc; ghim và vào nhóm do bot của bridge đăng         |
-| Bình chọn (poll)                                   | thông báo kèm câu hỏi và các lựa chọn được đánh số (không phải poll trực tiếp) |
-| Media mà dữ liệu không còn ở đâu nữa               | một dòng văn bản, ví dụ `📷 [Ảnh 1920×1080 — không còn trên máy chủ Zalo]`     |
+| Tin nhắn Zalo                              | Trong Beeper                                                                   |
+| ------------------------------------------ | ------------------------------------------------------------------------------ |
+| Văn bản, rich text                         | `m.text`, @nhắc tên dạng pill, trích dẫn Zalo thành reply Matrix thật          |
+| Ảnh                                        | `m.image` (ảnh JPEG XL được chuyển sang JPEG)                                  |
+| Sticker                                    | `m.sticker` WebP động (PNG tĩnh với sticker một khung hình)                    |
+| GIF                                        | `m.image` `image/gif`                                                          |
+| Video / file / tin nhắn thoại              | `m.video` / `m.file` / `m.audio` dạng voice note                               |
+| Thẻ liên kết                               | văn bản + `com.beeper.linkpreviews` (tiêu đề, mô tả, ảnh thu nhỏ)              |
+| Nhật ký cuộc gọi                           | ô cuộc gọi của Beeper (`com.beeper.action_message`)                            |
+| Vị trí                                     | `m.location` có xem trước bản đồ (văn bản khi không có toạ độ)                 |
+| Dòng hệ thống (ghim, vào nhóm, bình chọn…) | văn bản hoặc thông báo dễ đọc; ghim và vào nhóm do bot của bridge đăng         |
+| Bình chọn (poll)                           | thông báo kèm câu hỏi và các lựa chọn được đánh số (không phải poll trực tiếp) |
+| Media mà dữ liệu không còn ở đâu nữa       | một dòng văn bản, ví dụ `📷 [Ảnh 1920×1080 — không còn trên máy chủ Zalo]`     |
 
 ## Media lấy từ đâu
 
