@@ -96,15 +96,15 @@ Index `poll_room (room_id)`.
 
 Một dòng cho mỗi ảnh hoặc file live chỉ đến được Matrix dưới dạng thông báo `[Zalo … could not be bridged]` (v10). Lệnh bot `media-failures` chỉ liệt kê một dòng khi dòng `message` của cùng tin nhắn Zalo vẫn trỏ tới đúng phòng và sự kiện đó, nên lần dựng lại thay thế thông báo sẽ đóng dòng này. Cơ chế tự sửa media cũng đóng dòng này: nó trỏ dòng `message` tới file đã sửa và xoá dòng.
 
-| Cột           | Kiểu    | Ghi chú                                                 |
-| ------------- | ------- | ------------------------------------------------------- |
-| `zalo_msg_id` | TEXT PK | Id tin nhắn Zalo                                        |
-| `room_id`     | TEXT    | Id phòng Matrix                                         |
-| `event_id`    | TEXT    | Id sự kiện của thông báo                                |
-| `kind`        | TEXT    | Loại media: `photo`, `video`, `file`, `voice`, `gif`, … |
-| `error`       | TEXT    | Lỗi tải về, chỉ có host CDN (không có link đã ký)       |
-| `ts`          | INTEGER | Thời điểm lỗi (ms)                                      |
-| `account_id`  | TEXT    | Uid Zalo của tài khoản, null với cơ sở dữ liệu cũ hơn   |
+| Cột           | Kiểu    | Ghi chú                                                            |
+| ------------- | ------- | ------------------------------------------------------------------ |
+| `zalo_msg_id` | TEXT PK | Id tin nhắn Zalo                                                   |
+| `room_id`     | TEXT    | Id phòng Matrix                                                    |
+| `event_id`    | TEXT    | Id sự kiện của thông báo                                           |
+| `kind`        | TEXT    | Loại media: `photo`, `video`, `file`, `voice`, `gif`, `sticker`, … |
+| `error`       | TEXT    | Lỗi tải về, chỉ có host CDN (không có link đã ký)                  |
+| `ts`          | INTEGER | Thời điểm lỗi (ms)                                                 |
+| `account_id`  | TEXT    | Uid Zalo của tài khoản, null với cơ sở dữ liệu cũ hơn              |
 
 Index `media_failure_room (room_id)`. Xoá tin nhắn của một phòng hoặc portal của nó cũng xoá các dòng này.
 

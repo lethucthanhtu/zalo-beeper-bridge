@@ -77,7 +77,7 @@ It is read-only. One bridge serves one Zalo account at a time; see [Multiple acc
 
 ## `media-failures`
 
-When the bridge cannot download a photo or file, even after trying the photo's HD and thumbnail links and retrying network errors once, it posts `[Zalo photo could not be bridged: …]` in the room and records the message. This command lists the rooms that still have such notices:
+When the bridge cannot download a photo, file or sticker, even after trying the photo's HD and thumbnail links and retrying network errors once, it posts a notice such as `[Zalo photo could not be bridged: …]` (or `[Zalo sticker]`) in the room and records the message. This command lists the rooms that still have such notices:
 
 ```
 Media that reached Matrix only as a notice (3 in 2 room(s)):

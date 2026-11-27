@@ -51,7 +51,7 @@ export type InboundHandlerDeps = {
   pinBubbleHoldMs?: number;
   /** reads a group poll's options and voters from Zalo (unset = polls are not bridged) */
   getPollDetail?: (pollId: number) => Promise<ZaloPoll | null>;
-  /** called after a photo / media message was bridged only as a notice (e.g. to schedule a repair) */
+  /** called after a photo / media / sticker message was bridged only as a notice (e.g. to schedule a repair) */
   onMediaFailure?: (msg: ZaloMessage) => void;
 };
 
@@ -71,12 +71,15 @@ function mediaFailureNotice(msg: ZaloMessage, error: string): string {
     const { kind, filename } = msg.content.media;
     return `[Zalo ${kind} could not be bridged${filename ? `: ${filename}` : ''}]`;
   }
+  if (msg.content.kind === 'sticker') return '[Zalo sticker]';
   return '[Zalo media could not be bridged]';
 }
 
 const PINNED_EVENTS = 'm.room.pinned_events';
 /** how many topicId to msgId pairs are remembered to resolve a DM unpin (which carries no msgId) */
 const TOPIC_MEMORY = 500;
+/** how long a sticker waits for getStickersDetail before falling back to the public image URL */
+const STICKER_LOOKUP_TIMEOUT_MS = 5000;
 
 /** Guard key for who acted: all of the account's own actions share one key (uid forms vary). */
 const actorKey = (isSelf: boolean, uid: string | undefined) => (isSelf ? 'self' : (uid ?? ''));
@@ -341,7 +344,8 @@ export class InboundHandler {
         break;
       }
       case 'photo':
-      case 'media': {
+      case 'media':
+      case 'sticker': {
         const posted = await this.postMedia(msg, intent, portal.room_id, encrypted, extraContent);
         if ('eventId' in posted) {
           eventId = posted.eventId;
@@ -359,31 +363,6 @@ export class InboundHandler {
       case 'location': {
         const sent = await intent.sendMessage(portal.room_id, { ...locationContent(msg.content), ...extraContent });
         eventId = sent.event_id;
-        break;
-      }
-      case 'sticker': {
-        try {
-          // Still-image URL is only the fallback: animated stickers are built from the sprite
-          const stillImageUrl = await this.deps.resolveStickerUrl(msg.content.id).catch(() => null);
-          const bridged = await bridgeInboundSticker(
-            intent,
-            portal.room_id,
-            msg.content.id,
-            stillImageUrl,
-            this.deps.mediaMaxBytes,
-            extraContent,
-            encrypted,
-            this.deps.store,
-          );
-          eventId = bridged.eventId;
-        } catch {
-          const sent = await intent.sendMessage(portal.room_id, {
-            msgtype: 'm.notice',
-            body: '[Zalo sticker]',
-            ...extraContent,
-          });
-          eventId = sent.event_id;
-        }
         break;
       }
       case 'unsupported': {
@@ -431,7 +410,7 @@ export class InboundHandler {
   }
 
   /**
-   * Downloads and posts a photo or media message as `intent`. Download failures come back
+   * Downloads and posts a photo, media or sticker message as `intent`. Download failures come back
    * as `failure` (so the caller can post a notice); upload or send errors still throw.
    */
   private async postMedia(
@@ -441,6 +420,33 @@ export class InboundHandler {
     encrypted: boolean,
     extraContent: Record<string, unknown>,
   ): Promise<{ eventId: string } | { failure: { kind: string; error: string } }> {
+    if (msg.content.kind === 'sticker') {
+      const stickerId = msg.content.id;
+      try {
+        // Still-image URL is only the fallback: animated stickers are built from the sprite.
+        // zca-js sets no timeout on getStickersDetail; past the cap the public image URL is used.
+        let timer: NodeJS.Timeout | undefined;
+        const stillImageUrl = await Promise.race([
+          this.deps.resolveStickerUrl(stickerId).catch(() => null),
+          new Promise<null>((resolve) => {
+            timer = setTimeout(() => resolve(null), STICKER_LOOKUP_TIMEOUT_MS);
+          }),
+        ]).finally(() => clearTimeout(timer));
+        const bridged = await bridgeInboundSticker(
+          intent,
+          roomId,
+          stickerId,
+          stillImageUrl,
+          this.deps.mediaMaxBytes,
+          extraContent,
+          encrypted,
+          this.deps.store,
+        );
+        return { eventId: bridged.eventId };
+      } catch (err) {
+        return { failure: { kind: 'sticker', error: errorMessage(err) } };
+      }
+    }
     if (msg.content.kind === 'photo') {
       try {
         const bridged = await bridgeInboundPhoto(
@@ -495,7 +501,8 @@ export class InboundHandler {
 
   /** The body of `repairMedia`, run inside the thread's queue. */
   private async doRepair(msg: ZaloMessage): Promise<RepairOutcome> {
-    if (msg.content.kind !== 'photo' && msg.content.kind !== 'media') return { status: 'closed' };
+    const { kind } = msg.content;
+    if (kind !== 'photo' && kind !== 'media' && kind !== 'sticker') return { status: 'closed' };
     const portal = this.deps.store.getPortalByThread(msg.threadId);
     const failure = this.deps.store.getOpenMediaFailure(msg.msgId);
     if (!portal || !failure || failure.roomId !== portal.room_id) return { status: 'closed' };

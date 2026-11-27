@@ -464,14 +464,17 @@ export class ZaloClient extends EventEmitter<ZaloClientEvents> {
   /**
    * Sticker image URL (prefers animated webp) via getStickersDetail.
    *
-   * @returns null when logged out, the sticker is unknown, or the request fails (logged)
+   * @returns null when logged out, the sticker is unknown, or the request fails (the last two logged)
    */
   async getStickerImageUrl(stickerId: number): Promise<string | null> {
     if (!this.api) return null;
     try {
       const details = await this.api.getStickersDetail(stickerId);
       const sticker = details[0];
-      return sticker?.stickerWebpUrl || sticker?.stickerUrl || null;
+      const url = sticker?.stickerWebpUrl || sticker?.stickerUrl || null;
+      // zca-js drops a failed lookup silently (Promise.allSettled), so an empty answer is logged here
+      if (!url) console.warn(`getStickersDetail(${stickerId}) returned no image URL (${details.length} results)`);
+      return url;
     } catch (err) {
       console.warn(`getStickersDetail(${stickerId}) failed:`, errorMessage(err));
       return null;

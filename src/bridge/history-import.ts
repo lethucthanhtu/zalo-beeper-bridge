@@ -8,7 +8,7 @@
 import { CALL_ACTIONS, callActionMessage, describeCall, type BeeperActionMessage } from '../zalo/call-message.ts';
 import type { ZaloContent, ZaloMention } from '../zalo/types.ts';
 import { isHttpUrl, joinLines, parseParams, positiveNumber } from '../util.ts';
-import { ZALO_EMOTICON_API } from './media-fetch.ts';
+import { stickerImageUrl } from './media-fetch.ts';
 import { mediaGoneBody } from './zalo-render.ts';
 import { toMatrixWaveform, type LinkPreview, type MediaDescriptor } from '../media-descriptor.ts';
 
@@ -135,8 +135,7 @@ export function jxlToJpgUrl(url: string): string {
   return url.replace('/jxl/', '/jpg/').replace(/\.jxl(\?jxlstatus=1)?$/, '.jpg');
 }
 
-/** Public sticker image (PNG, or GIF for legacy emoticons) — no Zalo session needed. */
-export const stickerImageUrl = (id: number): string => `${ZALO_EMOTICON_API}/sticker/webpc?eid=${id}&size=240`;
+export { stickerImageUrl };
 
 /**
  * System-message templates ("%1$s pinned message %2$s") filled from highlight names.

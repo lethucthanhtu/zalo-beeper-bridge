@@ -9,7 +9,8 @@ import {
   roomUploader,
   stickerContent,
 } from './media-content.ts';
-import { fetchMediaCapped, sniffMimetype } from './media-fetch.ts';
+import { fetchMediaCapped, sniffMimetype, stickerImageUrl } from './media-fetch.ts';
+import { errorMessage } from '../error-message.ts';
 import type { MappingStore, StickerMedia } from './mapping-store.ts';
 
 /** A Zalo photo message as needed to bridge it. */
@@ -38,6 +39,34 @@ export type StickerMediaStore = Pick<MappingStore, 'getStickerMedia' | 'putStick
 const stickerMxcCache = new Map<string, StickerMedia>();
 
 /**
+ * Downloads a still sticker image. The session URL (`imageUrl`, from getStickersDetail) is tried
+ * first, then the public emoticon URL, which needs no session. Without that fallback a failed or
+ * empty getStickersDetail answer (zca-js drops failed lookups silently) lost the sticker.
+ *
+ * @throws when no candidate serves an image; the message lists each candidate's failure
+ */
+async function downloadStickerImage(
+  stickerId: number,
+  imageUrl: string | null,
+  maxBytes: number,
+): Promise<{ buffer: Buffer; mimetype: string }> {
+  const candidates = [...new Set([imageUrl, stickerImageUrl(stickerId)].filter((url): url is string => !!url))];
+  const failures: string[] = [];
+  for (const url of candidates) {
+    try {
+      const { buffer, mimetype } = await fetchMediaCapped(url, maxBytes);
+      const sniffed = sniffMimetype(buffer, mimetype);
+      // A 200 answer is not proof of an image: a few-byte non-image body would show as a broken sticker
+      if (sniffed.startsWith('image/')) return { buffer, mimetype: sniffed };
+      failures.push(`not an image (${buffer.byteLength} bytes, ${sniffed})`);
+    } catch (err) {
+      failures.push(errorMessage(err));
+    }
+  }
+  throw new Error(`sticker ${stickerId} image unavailable: ${failures.join('; ')}`);
+}
+
+/**
  * Renders a Zalo sticker as a native Matrix m.sticker event.
  * The uploaded image is reused per sticker id and mode (plain or encrypted): from the in-process
  * cache, else from `store` (kept across restarts and shared with the history importer). Only a
@@ -46,7 +75,8 @@ const stickerMxcCache = new Map<string, StickerMedia>();
  * @param intent - Sender intent (the ghost of the Zalo sender).
  * @param roomId - Portal room.
  * @param stickerId - Zalo sticker id.
- * @param imageUrl - Static sticker image URL, used when no animated version exists.
+ * @param imageUrl - Static sticker image URL, used when no animated version exists; the public
+ *   emoticon URL is tried after it (or alone when null).
  * @param maxBytes - Download size cap.
  * @param extra - Extra content fields merged into the event (e.g. relations); they override defaults.
  * @param encrypted - Whether the room is encrypted: the image is then uploaded encrypted and sent as `file`.
@@ -73,13 +103,7 @@ export async function bridgeInboundSticker(
     let image: { buffer: Buffer; mimetype: string; w?: number; h?: number };
     if (animated)
       image = { buffer: animated.buffer, mimetype: animated.mimetype, w: animated.width, h: animated.height };
-    else if (imageUrl) {
-      const { buffer, mimetype } = await fetchMediaCapped(imageUrl, maxBytes);
-      image = { buffer, mimetype: sniffMimetype(buffer, mimetype) };
-      // A 200 answer is not proof of an image: a few-byte non-image body would show as a broken sticker
-      if (!image.mimetype.startsWith('image/'))
-        throw new Error(`sticker ${stickerId} is not an image (${buffer.byteLength} bytes, ${image.mimetype})`);
-    } else throw new Error('sticker image unavailable');
+    else image = await downloadStickerImage(stickerId, imageUrl, maxBytes);
     const upload = roomUploader((buffer, options) => intent.uploadContent(buffer, options), encrypted);
     const uploaded = await upload(image.buffer, { type: image.mimetype, name: `zalo-sticker-${stickerId}` });
     cached = { uploaded, mimetype: image.mimetype, size: image.buffer.byteLength, w: image.w, h: image.h };

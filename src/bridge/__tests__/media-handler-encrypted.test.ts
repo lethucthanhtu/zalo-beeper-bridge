@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { decryptAttachment } from '../../matrix/crypto.ts';
 import type { StickerMedia } from '../mapping-store.ts';
+import { stickerImageUrl } from '../media-fetch.ts';
 import { bridgeInboundPhoto, bridgeInboundSticker } from '../media-handler.ts';
 
 vi.mock('../animated-sticker.ts', () => ({ animatedSticker: vi.fn(async () => null) }));
@@ -132,5 +133,34 @@ describe('bridgeInboundSticker', () => {
     serveImage(); // a later good answer is not shadowed by a cached bad one
     await bridgeInboundSticker(intent, '!a:x', 9003, URL, 1 << 20);
     expect(sendEvent.mock.calls[0]![2]).toMatchObject({ info: { mimetype: 'image/png' } });
+  });
+
+  it('falls back to the public sticker image when the session URL is missing or dead', async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async (input) =>
+        String(input).includes('dead')
+          ? new Response('gone', { status: 404 })
+          : new Response(PNG, { status: 200, headers: { 'content-type': 'image/png' } }),
+      );
+    const { intent, uploads, sendEvent } = fakeIntent();
+    await bridgeInboundSticker(intent, '!a:x', 9006, null, 1 << 20);
+    await bridgeInboundSticker(intent, '!a:x', 9007, 'https://sticker.zdn.vn/dead.png', 1 << 20);
+    expect(fetchMock.mock.calls.map((call) => String(call[0]))).toEqual([
+      stickerImageUrl(9006),
+      'https://sticker.zdn.vn/dead.png',
+      stickerImageUrl(9007),
+    ]);
+    expect(uploads).toHaveLength(2);
+    expect(sendEvent).toHaveBeenCalledTimes(2);
+  });
+
+  it('names every failed candidate when no image is reachable', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('gone', { status: 404 }));
+    const { intent, sendEvent } = fakeIntent();
+    await expect(bridgeInboundSticker(intent, '!a:x', 9008, 'https://sticker.zdn.vn/s.png', 1 << 20)).rejects.toThrow(
+      /sticker 9008 image unavailable: .*404.*; .*404/,
+    );
+    expect(sendEvent).not.toHaveBeenCalled();
   });
 });

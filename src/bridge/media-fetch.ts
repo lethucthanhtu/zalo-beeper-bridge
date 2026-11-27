@@ -10,6 +10,9 @@ const FETCH_TIMEOUT_MS = 30_000;
 /** Zalo's public emoticon API (sticker images and sprite strips; no session needed). */
 export const ZALO_EMOTICON_API = 'https://zalo-api.zadn.vn/api/emoticon';
 
+/** Public sticker image (PNG, or GIF for legacy emoticons) — no Zalo session needed. */
+export const stickerImageUrl = (id: number): string => `${ZALO_EMOTICON_API}/sticker/webpc?eid=${id}&size=240`;
+
 const ALLOWED_HOST_SUFFIXES = ['.zdn.vn', '.zadn.vn', '.dlmd.me', '.dlfl.vn', '.mdchat.me', '.flchat.vn'];
 
 /** A CDN answer with a non-2xx status; `status` tells an expired link (4xx) from a server hiccup (5xx). */

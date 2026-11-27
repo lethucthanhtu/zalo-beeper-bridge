@@ -77,7 +77,7 @@ Lệnh này chỉ đọc. Một bridge phục vụ một tài khoản Zalo tại
 
 ## `media-failures`
 
-Khi bridge không tải được một ảnh hoặc file, kể cả sau khi đã thử link HD và link thumbnail của ảnh và thử lại một lần với lỗi mạng, nó gửi `[Zalo photo could not be bridged: …]` vào phòng và ghi lại tin nhắn đó. Lệnh này liệt kê các phòng vẫn còn những thông báo như vậy:
+Khi bridge không tải được một ảnh, file hoặc sticker, kể cả sau khi đã thử link HD và link thumbnail của ảnh và thử lại một lần với lỗi mạng, nó gửi một thông báo như `[Zalo photo could not be bridged: …]` (hoặc `[Zalo sticker]`) vào phòng và ghi lại tin nhắn đó. Lệnh này liệt kê các phòng vẫn còn những thông báo như vậy:
 
 ```
 Media that reached Matrix only as a notice (3 in 2 room(s)):

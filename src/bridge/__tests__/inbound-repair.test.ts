@@ -4,6 +4,9 @@ import { InboundHandler } from '../inbound-handler.ts';
 import { MappingStore } from '../mapping-store.ts';
 import type { ZaloMessage } from '../../zalo/types.ts';
 
+// No sprite strip: stickers fall back to their still image
+vi.mock('../animated-sticker.ts', () => ({ animatedSticker: vi.fn(async () => null) }));
+
 const ROOM = '!r:x';
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
 
@@ -122,5 +125,29 @@ describe('InboundHandler media repair', () => {
       status: 'closed',
     });
     expect(t.sent).toEqual([]);
+  });
+
+  it('records an unreachable sticker as a failure and repairs it with the image', async () => {
+    const sticker: ZaloMessage = {
+      msgId: 'm1',
+      threadId: 't1',
+      threadType: 'user',
+      senderId: 't1',
+      timestamp: 1,
+      isSelf: false,
+      content: { kind: 'sticker', id: 777001, catId: 1 },
+    };
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('down', { status: 503 }));
+    const t = setup();
+    await t.process(sticker);
+    expect(t.sent[0]!.content).toMatchObject({ msgtype: 'm.notice', body: '[Zalo sticker]' });
+    expect(t.store.getOpenMediaFailure('m1')).toMatchObject({ eventId: '$ev1', kind: 'sticker' });
+    expect(t.onMediaFailure).toHaveBeenCalledWith(expect.objectContaining({ msgId: 'm1' }));
+
+    serve();
+    await expect(t.handler.repairMedia(sticker)).resolves.toEqual({ status: 'repaired' });
+    expect(t.sent[1]).toMatchObject({ type: 'm.sticker', content: { url: 'mxc://hs/1' } });
+    expect(t.store.getEventIdByMsgId('m1')).toBe('$ev2');
+    expect(t.redacted).toEqual([{ eventId: '$ev1', by: 'ghost' }]);
   });
 });

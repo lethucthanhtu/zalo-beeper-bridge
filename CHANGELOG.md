@@ -140,6 +140,12 @@ voice|video`), the same as mautrix-meta does since November 2026; the body ("Cuá
 
 ### Fixed
 
+- A Zalo sticker could arrive in Matrix as a bare `[Zalo sticker]` notice. A still (not
+  animated) sticker was downloaded only from the URL that zca-js's `getStickersDetail` returns,
+  and zca-js drops a failed lookup silently, so the bridge got no URL and no error was logged.
+  The public sticker image (the one the history importer uses, no Zalo session needed) is now
+  tried after that URL, the lookup is capped at 5 s, and a sticker that still fails is logged,
+  listed by `media-failures` and retried by the media repair queue like a photo or file.
 - Messages from Zalo arrived later in encrypted rooms than in plain ones. Before every
   encrypted message bot-sdk fetched the room's members from the homeserver twice (joined and
   invited), about 0.5 s on a Beeper round trip, and the invited lookup failed on hungryserv's

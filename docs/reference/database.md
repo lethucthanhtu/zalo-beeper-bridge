@@ -96,15 +96,15 @@ Index `poll_room (room_id)`.
 
 One row per live photo or file that reached Matrix only as a `[Zalo … could not be bridged]` notice (v10). The bot command `media-failures` lists a row only while the `message` row of the same Zalo message still points at the same room and event, so a rebuild that replaces the notice closes it. The media auto-repair closes it too: it points the `message` row at the repaired file and deletes the row.
 
-| Column        | Type    | Notes                                                   |
-| ------------- | ------- | ------------------------------------------------------- |
-| `zalo_msg_id` | TEXT PK | Zalo message id                                         |
-| `room_id`     | TEXT    | Matrix room id                                          |
-| `event_id`    | TEXT    | Event id of the notice                                  |
-| `kind`        | TEXT    | Media kind: `photo`, `video`, `file`, `voice`, `gif`, … |
-| `error`       | TEXT    | Download errors, CDN host only (no signed link)         |
-| `ts`          | INTEGER | Time of the failure (ms)                                |
-| `account_id`  | TEXT    | Zalo uid of the account, null for older databases       |
+| Column        | Type    | Notes                                                              |
+| ------------- | ------- | ------------------------------------------------------------------ |
+| `zalo_msg_id` | TEXT PK | Zalo message id                                                    |
+| `room_id`     | TEXT    | Matrix room id                                                     |
+| `event_id`    | TEXT    | Event id of the notice                                             |
+| `kind`        | TEXT    | Media kind: `photo`, `video`, `file`, `voice`, `gif`, `sticker`, … |
+| `error`       | TEXT    | Download errors, CDN host only (no signed link)                    |
+| `ts`          | INTEGER | Time of the failure (ms)                                           |
+| `account_id`  | TEXT    | Zalo uid of the account, null for older databases                  |
 
 Index `media_failure_room (room_id)`. Deleting a room's messages or its portal also deletes its rows.
 
