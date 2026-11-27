@@ -76,7 +76,8 @@ async function downloadStickerImage(
  * @param roomId - Portal room.
  * @param stickerId - Zalo sticker id.
  * @param imageUrl - Static sticker image URL, used when no animated version exists; the public
- *   emoticon URL is tried after it (or alone when null).
+ *   emoticon URL is tried after it (or alone when null). A function is called only when the image
+ *   is actually needed (not cached, not animated), so a slow lookup does not delay those stickers.
  * @param maxBytes - Download size cap.
  * @param extra - Extra content fields merged into the event (e.g. relations); they override defaults.
  * @param encrypted - Whether the room is encrypted: the image is then uploaded encrypted and sent as `file`.
@@ -88,7 +89,7 @@ export async function bridgeInboundSticker(
   intent: Intent,
   roomId: string,
   stickerId: number,
-  imageUrl: string | null,
+  imageUrl: string | null | (() => Promise<string | null>),
   maxBytes: number,
   extra?: Record<string, unknown>,
   encrypted = false,
@@ -103,7 +104,10 @@ export async function bridgeInboundSticker(
     let image: { buffer: Buffer; mimetype: string; w?: number; h?: number };
     if (animated)
       image = { buffer: animated.buffer, mimetype: animated.mimetype, w: animated.width, h: animated.height };
-    else image = await downloadStickerImage(stickerId, imageUrl, maxBytes);
+    else {
+      const stillUrl = typeof imageUrl === 'function' ? await imageUrl() : imageUrl;
+      image = await downloadStickerImage(stickerId, stillUrl, maxBytes);
+    }
     const upload = roomUploader((buffer, options) => intent.uploadContent(buffer, options), encrypted);
     const uploaded = await upload(image.buffer, { type: image.mimetype, name: `zalo-sticker-${stickerId}` });
     cached = { uploaded, mimetype: image.mimetype, size: image.buffer.byteLength, w: image.w, h: image.h };

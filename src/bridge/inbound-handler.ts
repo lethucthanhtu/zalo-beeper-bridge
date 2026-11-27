@@ -423,15 +423,17 @@ export class InboundHandler {
     if (msg.content.kind === 'sticker') {
       const stickerId = msg.content.id;
       try {
-        // Still-image URL is only the fallback: animated stickers are built from the sprite.
+        // Still-image URL is only the fallback: cached and animated stickers never look it up.
         // zca-js sets no timeout on getStickersDetail; past the cap the public image URL is used.
-        let timer: NodeJS.Timeout | undefined;
-        const stillImageUrl = await Promise.race([
-          this.deps.resolveStickerUrl(stickerId).catch(() => null),
-          new Promise<null>((resolve) => {
-            timer = setTimeout(() => resolve(null), STICKER_LOOKUP_TIMEOUT_MS);
-          }),
-        ]).finally(() => clearTimeout(timer));
+        const stillImageUrl = async (): Promise<string | null> => {
+          let timer: NodeJS.Timeout | undefined;
+          return Promise.race([
+            this.deps.resolveStickerUrl(stickerId).catch(() => null),
+            new Promise<null>((resolve) => {
+              timer = setTimeout(() => resolve(null), STICKER_LOOKUP_TIMEOUT_MS);
+            }),
+          ]).finally(() => clearTimeout(timer));
+        };
         const bridged = await bridgeInboundSticker(
           intent,
           roomId,

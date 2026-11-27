@@ -155,6 +155,17 @@ describe('bridgeInboundSticker', () => {
     expect(sendEvent).toHaveBeenCalledTimes(2);
   });
 
+  it('calls a lazy image lookup only when the still image is needed', async () => {
+    serveImage();
+    const lookup = vi.fn(async () => URL);
+    const { intent, uploads } = fakeIntent();
+    await bridgeInboundSticker(intent, '!a:x', 9009, lookup, 1 << 20);
+    expect(lookup).toHaveBeenCalledTimes(1);
+    await bridgeInboundSticker(intent, '!b:x', 9009, lookup, 1 << 20); // cached: no second lookup
+    expect(lookup).toHaveBeenCalledTimes(1);
+    expect(uploads).toHaveLength(1);
+  });
+
   it('names every failed candidate when no image is reachable', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('gone', { status: 404 }));
     const { intent, sendEvent } = fakeIntent();
