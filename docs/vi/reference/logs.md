@@ -24,6 +24,7 @@ tail -f ~/zalo-beeper-bridge/logs/bridge.log   # đường dẫn đặt trong pl
 | `[zalo:ws]`    | Trace websocket thô (chỉ khi có `ZALO_WS_TRACE=1`) |
 | `[zalo:http]`  | Yêu cầu lịch sử gần đây (`ZALO_WS_TRACE=1`)        |
 | `[bridge]`     | Xử lý tin nhắn đến và đi                           |
+| `[call]`       | Thông báo cuộc gọi đang đổ chuông                  |
 | `[sync]`       | Lệnh `sync` và catch-up sau khi kết nối lại        |
 | `[beeper]`     | Beeper account state và thương hiệu mạng           |
 | `[media]`      | Tải về từ Zalo CDN                                 |
@@ -70,6 +71,14 @@ Với `ZALO_WS_TRACE=1`, bridge còn ghi `[zalo:ws] cmd=… sub=… bytes=…` c
 | `recording the Zalo account failed (retried on the next connect)` | Dòng `account` không thể ghi (thường do công cụ nhập đang giữ khoá cơ sở dữ liệu).                                            |
 
 Có hai thông báo được đăng dưới dạng notice **trong chat** thay vì ghi log: `[bridge] this message type is not supported outbound yet` (bạn đã gửi thứ mà bridge chưa hỗ trợ gửi sang Zalo) và `[bridge] Zalo only allows recalling your own messages` (bạn đã xoá tin nhắn của người khác).
+
+## `[call]`
+
+| Dòng log                                      | Ý nghĩa                                                                                                         |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `ringing thread=<uid> call=<id> video=<bool>` | Có cuộc gọi Zalo đang đổ chuông; người gọi đăng "📞 Cuộc gọi đến…" trong DM. Thông báo bị gỡ khi hết đổ chuông. |
+| `ring notice for call=<id> failed:`           | Không đăng được thông báo đổ chuông. Ô nhật ký cuộc gọi vẫn đến sau khi cuộc gọi kết thúc.                      |
+| `ring redact <eventId> failed:`               | Không gỡ được thông báo đổ chuông; hãy xoá nó trong Beeper.                                                     |
 
 ## `[sync]`
 

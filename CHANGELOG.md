@@ -12,6 +12,14 @@ This repository is a fork of
 
 ### Added
 
+- Incoming-call notice. While a Zalo call rings, the caller's ghost posts "📞 Cuộc gọi đến…"
+  (or "📹 Cuộc gọi video đến…") in the DM portal, so Beeper raises a notification during the
+  ring instead of only after the call. The notice is removed when the call is answered,
+  cancelled or ended; the call-log tile that follows stays. The ring comes from the cmd-601
+  control `act_type=voip act=request`, read by the websocket frame tap. Calls you place,
+  group calls and callers without a portal yet get no notice.
+- `ZALO_WS_TRACE=1` expands the JSON inside voip controls (key names and types, plus small
+  enum numbers, never ids or content).
 - `ZALO_WS_TRACE=1` now also logs the shape (key names and types, never values) of every
   frame of an unhandled websocket cmd, not just the first, and the `act_type` / `act` and
   shape of every cmd-601 control. This is to find the push Zalo sends while a call rings.

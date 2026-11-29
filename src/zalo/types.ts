@@ -186,3 +186,19 @@ export type RawZaloMessage = {
     e2ee?: unknown;
   };
 };
+
+/**
+ * A Zalo call signalling push (cmd-601 control `act_type=voip`). `request` arrives while the
+ * callee's phone rings; `answer`, `cancel`, `end_call` … follow, then the call-log bubble.
+ */
+export type ZaloCallSignal = {
+  /** voip act: request, answer, answer_ack, cancel, end_call, … */
+  act: string;
+  callId: string;
+  /** caller uid (`uidFrom`) */
+  callerId: string;
+  /** caller display name (request only) */
+  callerName?: string;
+  /** true for a video call (request only; extendData.callType 1) */
+  video: boolean;
+};

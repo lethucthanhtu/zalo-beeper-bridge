@@ -11,6 +11,7 @@ import { MappingStore } from './bridge/mapping-store.ts';
 import { ownerIntent } from './bridge/owner-intent.ts';
 import { OutboundHandler } from './bridge/outbound-handler.ts';
 import { PortalManager } from './bridge/portal-manager.ts';
+import { CallRingHandler } from './bridge/call-ring.ts';
 import { PresenceHandler } from './bridge/presence-handler.ts';
 import { PuppetRegistry } from './bridge/puppet-registry.ts';
 import { bridgeIdFor } from './matrix/bridge-id.ts';
@@ -297,6 +298,9 @@ zalo.on('poll', (pollEvent) => {
   console.log(`[zalo] poll ${pollEvent.action} thread=${pollEvent.threadId} poll=${pollEvent.pollId}`);
   inbound.handlePoll(pollEvent);
 });
+// A ringing Zalo call → "📞 Cuộc gọi đến…" from the caller's ghost, removed when it stops ringing
+const callRing = new CallRingHandler(store, puppets, () => zalo.ownId);
+zalo.on('call', (signal) => void callRing.handle(signal));
 const presence = new PresenceHandler(store, puppets, zalo, config.matrix.owner, () => zalo.ownId, {
   ownerIntent: () => ownerIntent(bridge, config.matrix.owner),
   bridgedEventIds,

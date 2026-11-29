@@ -24,6 +24,7 @@ tail -f ~/zalo-beeper-bridge/logs/bridge.log   # path set in the plist
 | `[zalo:ws]`    | Raw websocket trace (`ZALO_WS_TRACE=1` only) |
 | `[zalo:http]`  | Recent-history requests (`ZALO_WS_TRACE=1`)  |
 | `[bridge]`     | Inbound and outbound message handling        |
+| `[call]`       | Incoming-call ringing notice                 |
 | `[sync]`       | The `sync` command and reconnect catch-up    |
 | `[beeper]`     | Beeper account state and network branding    |
 | `[media]`      | Zalo CDN downloads                           |
@@ -73,6 +74,14 @@ With `ZALO_WS_TRACE=1` the bridge also writes `[zalo:ws] cmd=… sub=… bytes=�
 | `recording the Zalo account failed (retried on the next connect)` | The `account` row could not be written (usually the importer holds the database lock).                                    |
 
 Two messages are posted as notices **in the chat** instead of logged: `[bridge] this message type is not supported outbound yet` (you sent something the bridge cannot send to Zalo) and `[bridge] Zalo only allows recalling your own messages` (you deleted someone else's message).
+
+## `[call]`
+
+| Line                                          | Meaning                                                                                                            |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `ringing thread=<uid> call=<id> video=<bool>` | A Zalo call is ringing; the caller posted "📞 Cuộc gọi đến…" in the DM. It is removed when the call stops ringing. |
+| `ring notice for call=<id> failed:`           | The ringing notice could not be posted. The call-log tile still arrives after the call.                            |
+| `ring redact <eventId> failed:`               | The ringing notice could not be removed; delete it in Beeper.                                                      |
 
 ## `[sync]`
 

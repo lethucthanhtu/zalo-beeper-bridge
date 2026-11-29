@@ -10,6 +10,8 @@
 // Unknown cmds are logged once each so future protocol drift is visible.
 import { unzipSync } from 'node:zlib';
 import { errorMessage } from '../error-message.ts';
+import { parseParams } from '../util.ts';
+import type { ZaloCallSignal } from './types.ts';
 
 // version(u8) | cmd(u16 LE) | subCmd(i8) — mirrors zca-js listen.js getHeader
 const HEADER_BYTES = 4;
@@ -128,7 +130,7 @@ const reportedCmds = new Set<number>();
  *
  * @param listener the zca-js Listener (reads its private `ws` and `cipherKey` fields)
  */
-export function installFrameTap(listener: unknown): void {
+export function installFrameTap(listener: unknown, onCall?: (signal: ZaloCallSignal) => void): void {
   const ws = (listener as { ws?: WsLike | null }).ws;
   if (!ws || tappedSockets.has(ws) || typeof ws.onmessage !== 'function') return;
   tappedSockets.add(ws);
@@ -173,6 +175,7 @@ export function installFrameTap(listener: unknown): void {
         .then((body) => decodePayload(body, cipherKey))
         .then((decoded) => {
           recordFileDone(decoded);
+          if (onCall) for (const signal of parseCallSignals(decoded)) onCall(signal);
           if (TRACE) for (const line of describeControls(decoded)) console.log(`[zalo:ws] control ${line}`);
         })
         .catch((err: unknown) => console.log(`[zalo:ws] control frame undecodable: ${errorMessage(err)}`));
@@ -198,6 +201,36 @@ export function describeControls(decoded: unknown): string[] {
     const voip = content?.act_type === 'voip';
     return `act_type=${String(content?.act_type)} act=${String(content?.act)} shape=${describeShape(content, voip ? 5 : 3, { expandJson: voip, smallInts: voip })}`;
   });
+}
+
+/**
+ * The call signals (`act_type=voip` controls) in a decoded cmd-601 payload. Their `data` is a
+ * JSON string; `params` and `params.extendData` inside it are JSON strings too. Controls
+ * without a call id or caller are skipped.
+ */
+export function parseCallSignals(decoded: unknown): ZaloCallSignal[] {
+  const controls = (decoded as { data?: { controls?: unknown } } | null)?.data?.controls;
+  if (!Array.isArray(controls)) return [];
+  const signals: ZaloCallSignal[] = [];
+  for (const control of controls as { content?: { act_type?: unknown; act?: unknown; data?: unknown } }[]) {
+    const content = control?.content;
+    if (content?.act_type !== 'voip' || typeof content.act !== 'string') continue;
+    const data = parseParams(content.data);
+    const callId = data?.callId;
+    const callerId = data?.uidFrom;
+    if ((typeof callId !== 'string' && typeof callId !== 'number') || !callerId) continue;
+    const params = parseParams(data.params);
+    const extendData = parseParams(params?.extendData);
+    const callerName = typeof params?.Dname === 'string' && params.Dname ? params.Dname : undefined;
+    signals.push({
+      act: content.act,
+      callId: String(callId),
+      callerId: String(callerId as string | number),
+      ...(callerName ? { callerName } : {}),
+      video: Number(extendData?.callType) === 1,
+    });
+  }
+  return signals;
 }
 
 // Upload completion (`file_done` control, cmd 601). zca-js hands upload callbacks only

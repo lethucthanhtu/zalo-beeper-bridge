@@ -72,6 +72,8 @@ Danh thiếp Zalo hiển thị mã QR của liên hệ kèm tên và số điệ
 
 Cuộc gọi thoại, video và cuộc gọi nhỡ của Zalo hiện thành ô cuộc gọi của Beeper, với chiều gọi và thời lượng làm văn bản ("Cuộc gọi video đến · 1:05"). Không thể gọi hoặc nghe cuộc gọi từ Beeper.
 
+Khi có cuộc gọi 1-1 đang đổ chuông, người gọi đăng "📞 Cuộc gọi đến…" ("📹 Cuộc gọi video đến…" với cuộc gọi video) để Beeper báo cho bạn ngay lúc chuông reo. Thông báo này biến mất khi cuộc gọi được nghe, bị huỷ hoặc kết thúc, và ô cuộc gọi ở trên thay thế nó. Cuộc gọi nhóm, cuộc gọi do bạn gọi đi và cuộc gọi từ người chưa có chat trong Beeper thì không có thông báo.
+
 Trên Beeper di động, chạm vào ô cuộc gọi hiện "Couldn't open Self-hosted" thay vì mở Zalo. App Beeper chọn app cần mở dựa trên loại bridge, và nó chỉ biết các mạng chính thức. Bridge không thay đổi được điều này: đã thử đặt `external_url` (`https://zalo.me`, `zalo://`) trên sự kiện nhưng không có tác dụng. Hãy tự mở Zalo để gọi lại.
 
 ### Bình chọn (poll)

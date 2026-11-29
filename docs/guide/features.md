@@ -72,6 +72,8 @@ A Zalo contact card shows the contact's QR code with name and phone. The `zalo.m
 
 Zalo voice, video and missed calls show as Beeper call tiles, with the direction and duration as the text ("Cuộc gọi video đến · 1:05"). Calls cannot be made or answered from Beeper.
 
+While a 1-1 call rings, the caller posts "📞 Cuộc gọi đến…" ("📹 Cuộc gọi video đến…" for video), so Beeper notifies you during the ring. The notice disappears once the call is answered, cancelled or ended, and the call tile above replaces it. Group calls, calls you place and calls from someone with no chat in Beeper yet get no notice.
+
 On Beeper mobile, tapping a call tile shows "Couldn't open Self-hosted" instead of opening Zalo. The Beeper app chooses which app to open from the bridge type, and it only knows the official networks. The bridge cannot change this: tests with `external_url` (`https://zalo.me`, `zalo://`) on the event did not help. Open Zalo yourself to call back.
 
 ### Polls

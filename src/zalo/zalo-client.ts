@@ -20,6 +20,7 @@ import { ListenerManager } from './listener-manager.ts';
 import { RateLimiter } from './rate-limiter.ts';
 import type {
   RawZaloMessage,
+  ZaloCallSignal,
   ZaloMention,
   ZaloMessage,
   ZaloPinEvent,
@@ -54,6 +55,8 @@ type ZaloClientEvents = {
   reaction: [event: ZaloReactionEvent];
   pin: [event: ZaloPinEvent];
   poll: [event: ZaloPollEvent];
+  /** call signalling (ringing, answered, cancelled …), from the websocket frame tap */
+  call: [signal: ZaloCallSignal];
   connected: [];
   reconnecting: [attempt: number, delayMs: number];
   dead: [reason: string];
@@ -297,7 +300,7 @@ export class ZaloClient extends EventEmitter<ZaloClientEvents> {
     this.wiredListeners.add(listener);
     this.listenerState = 'reconnecting'; // until first "connected"
     // zca-js opens a fresh websocket per (re)connect — tap each one (E2EE DM reroute)
-    listener.on('connected', () => installFrameTap(listener));
+    listener.on('connected', () => installFrameTap(listener, (signal) => this.emit('call', signal)));
     // Zalo does not re-push messages missed while disconnected (sleep, restart, network
     // drop). Once the session key arrives the feed can be paged: signal the catch-up
     // (SyncManager.catchUp pages back until it meets an already-bridged message)

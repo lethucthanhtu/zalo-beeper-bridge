@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { describeControls, installFrameTap, readHeader, rerouteFrame } from '../frame-tap.ts';
+import { describe, expect, it, vi } from 'vitest';
+import { describeControls, installFrameTap, parseCallSignals, readHeader, rerouteFrame } from '../frame-tap.ts';
 
 /** Builds a websocket frame: 4-byte header (version, cmd LE, subCmd) followed by a JSON body. */
 function frame(version: number, cmd: number, subCmd: number, body = '{"data":"x","encrypt":2}'): Buffer {
@@ -59,5 +59,58 @@ describe('describeControls', () => {
     ]);
     expect(lines.join()).not.toContain('secret-id');
     expect(lines.join()).not.toContain('123456789');
+  });
+});
+
+describe('parseCallSignals', () => {
+  const voip = (act: string, data: unknown) => ({ content: { act_type: 'voip', act, data: JSON.stringify(data) } });
+
+  it('reads caller, call id, name and call type from a ringing request', () => {
+    const params = JSON.stringify({ Dname: 'Alice', extendData: JSON.stringify({ callType: 1 }) });
+    const decoded = {
+      data: {
+        controls: [
+          voip('request', { uidFrom: '111', uidTo: '222', callId: '99', params }),
+          { content: { act_type: 'file_done', data: {} } },
+          voip('cancel', { uidFrom: '111', callId: 99, params: JSON.stringify({ status: 4 }) }),
+        ],
+      },
+    };
+    expect(parseCallSignals(decoded)).toEqual([
+      { act: 'request', callId: '99', callerId: '111', callerName: 'Alice', video: true },
+      { act: 'cancel', callId: '99', callerId: '111', video: false },
+    ]);
+  });
+
+  it('skips malformed voip controls', () => {
+    const decoded = {
+      data: {
+        controls: [
+          { content: { act_type: 'voip', act: 'request', data: 'not json' } },
+          voip('request', { uidFrom: '111' }),
+          { content: { act_type: 'voip', data: '{}' } },
+        ],
+      },
+    };
+    expect(parseCallSignals(decoded)).toEqual([]);
+    expect(parseCallSignals(null)).toEqual([]);
+  });
+});
+
+describe('installFrameTap call signals', () => {
+  it('hands voip controls of cmd-601 frames to the call callback', async () => {
+    const ws = { onmessage: (_event: { data: unknown }) => undefined };
+    const onCall = vi.fn();
+    installFrameTap({ ws }, onCall);
+    const payload = {
+      data: {
+        controls: [
+          { content: { act_type: 'voip', act: 'request', data: JSON.stringify({ uidFrom: '1', callId: '2' }) } },
+        ],
+      },
+    };
+    ws.onmessage({ data: frame(1, 601, 0, JSON.stringify({ data: JSON.stringify(payload), encrypt: 0 })) });
+    await vi.waitFor(() => expect(onCall).toHaveBeenCalledTimes(1));
+    expect(onCall.mock.calls[0]![0]).toMatchObject({ act: 'request', callId: '2', callerId: '1' });
   });
 });
