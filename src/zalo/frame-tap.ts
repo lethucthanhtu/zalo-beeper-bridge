@@ -52,15 +52,26 @@ const TRACE = process.env.ZALO_WS_TRACE === '1';
  *
  * @param depth how many object/array levels to expand before printing `{…}`
  */
-function describeShape(value: unknown, depth = 3): string {
+function describeShape(value: unknown, depth = 3, opts: { expandJson?: boolean; smallInts?: boolean } = {}): string {
   if (Array.isArray(value))
-    return `[${value.length}]${value.length && depth > 0 ? describeShape(value[0], depth - 1) : ''}`;
+    return `[${value.length}]${value.length && depth > 0 ? describeShape(value[0], depth - 1, opts) : ''}`;
   if (value && typeof value === 'object') {
     if (depth <= 0) return '{…}';
     return `{${Object.entries(value)
-      .map(([key, nestedValue]) => `${key}:${describeShape(nestedValue, depth - 1)}`)
+      .map(([key, nestedValue]) => `${key}:${describeShape(nestedValue, depth - 1, opts)}`)
       .join(',')}}`;
   }
+  // JSON packed in a string (voip control `data`) — describe what it holds
+  if (opts.expandJson && typeof value === 'string' && /^\s*[[{]/.test(value)) {
+    try {
+      return `json${describeShape(JSON.parse(value), depth, opts)}`;
+    } catch {
+      // not JSON
+    }
+  }
+  // small integers are protocol enums (call type, state), never ids or content
+  if (opts.smallInts && typeof value === 'number' && Number.isInteger(value) && Math.abs(value) < 100)
+    return `number=${value}`;
   return typeof value;
 }
 
@@ -184,7 +195,8 @@ export function describeControls(decoded: unknown): string[] {
   if (!Array.isArray(controls)) return [];
   return (controls as { content?: { act_type?: unknown; act?: unknown } }[]).map((control) => {
     const content = control?.content;
-    return `act_type=${String(content?.act_type)} act=${String(content?.act)} shape=${describeShape(content)}`;
+    const voip = content?.act_type === 'voip';
+    return `act_type=${String(content?.act_type)} act=${String(content?.act)} shape=${describeShape(content, voip ? 5 : 3, { expandJson: voip, smallInts: voip })}`;
   });
 }
 
