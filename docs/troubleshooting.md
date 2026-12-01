@@ -73,6 +73,7 @@ The notice keeps the Zalo link. The log line `[media] download from <host> faile
 - `HTTP 403/404` or `error page`: the link expired. Zalo CDN links last about 14 days.
 - `media exceeds size cap`: videos and files are capped at 100 MB, photos at `bridge.mediaMaxBytes`.
 - A timeout: videos and files get 180 seconds, photos 30 seconds.
+- `fetch failed (<code> <detail>)`: the network layer failed before an HTTP status, for example `ENOTFOUND` (DNS), `ECONNRESET` or `UND_ERR_SOCKET` (the CDN dropped the connection), or `Response does not match the HTTP/1.1 protocol` (the CDN sent a malformed reply that Node rejects). The repair queue retries it after 2, 15 and 60 minutes.
 
 ## Images stuck "loading" in Beeper (mostly older ones)
 

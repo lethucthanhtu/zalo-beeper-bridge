@@ -4,6 +4,7 @@ import { decryptAttachment } from '../../matrix/crypto.ts';
 import {
   buildLinkPreview,
   buildMediaEvent,
+  describeDownloadError,
   downloadFirstMedia,
   isTransientMediaError,
   MediaDownloadError,
@@ -330,6 +331,22 @@ describe('isTransientMediaError', () => {
     expect(isTransientMediaError(Object.assign(new Error('socket'), { cause: { code: 'ECONNRESET' } }))).toBe(true);
     expect(isTransientMediaError(new Error('media download returned an error page'))).toBe(false);
     expect(isTransientMediaError('nope')).toBe(false);
+  });
+});
+
+describe('describeDownloadError', () => {
+  it('appends the socket cause that undici hides behind fetch failed', () => {
+    const err = new TypeError('fetch failed', {
+      cause: Object.assign(new Error('other side closed'), { code: 'UND_ERR_SOCKET' }),
+    });
+    expect(describeDownloadError(err)).toBe('fetch failed (UND_ERR_SOCKET other side closed)');
+    expect(describeDownloadError(new TypeError('fetch failed', { cause: { code: 'ENOTFOUND' } }))).toBe(
+      'fetch failed (ENOTFOUND)',
+    );
+    expect(describeDownloadError(new Error('media download returned an error page'))).toBe(
+      'media download returned an error page',
+    );
+    expect(describeDownloadError('nope')).toBe('nope');
   });
 });
 

@@ -73,6 +73,7 @@ Thông báo này giữ lại link Zalo. Dòng log `[media] download from <host> 
 - `HTTP 403/404` hoặc `error page`: link đã hết hạn. Link CDN Zalo tồn tại khoảng 14 ngày.
 - `media exceeds size cap`: video và file bị giới hạn ở 100 MB, ảnh ở `bridge.mediaMaxBytes`.
 - Timeout: video và file có 180 giây, ảnh có 30 giây.
+- `fetch failed (<code> <detail>)`: lỗi ở tầng mạng, trước khi có mã HTTP, ví dụ `ENOTFOUND` (DNS), `ECONNRESET` hoặc `UND_ERR_SOCKET` (CDN cắt kết nối), hay `Response does not match the HTTP/1.1 protocol` (CDN trả về phản hồi sai chuẩn mà Node từ chối). Hàng đợi sửa lỗi sẽ thử lại sau 2, 15 và 60 phút.
 
 ## Ảnh bị treo ở trạng thái "đang tải" trong Beeper (chủ yếu là ảnh cũ)
 

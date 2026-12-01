@@ -125,6 +125,9 @@ voice|video`), the same as mautrix-meta does since November 2026; the body ("Cuá
 
 ### Changed
 
+- A `fetch failed` media download now logs the underlying network error (its code and
+  message, e.g. `ECONNRESET` or `Response does not match the HTTP/1.1 protocol`), which undici
+  otherwise hides.
 - The `[Zalo â€¦ could not be bridged]` notice no longer contains the media link: it was a signed
   link that expires and should not be stored in the room.
 - The Beeper account state is re-posted every minute (was 10). A `bbctl proxy` reconnect wiped

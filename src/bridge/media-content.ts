@@ -90,6 +90,21 @@ export function isTransientMediaError(err: unknown): boolean {
   return (err instanceof TypeError && err.message === 'fetch failed') || cause?.code === 'ECONNRESET';
 }
 
+/**
+ * Error text for a failed download. undici hides the real reason of `fetch failed` (DNS,
+ * refused or reset connection, TLS, a response the HTTP parser rejects) in `err.cause`, so its
+ * code and message are appended.
+ *
+ * @param err - What {@link fetchMediaCapped} threw.
+ */
+export function describeDownloadError(err: unknown): string {
+  const message = errorMessage(err);
+  const cause = err instanceof Error ? (err.cause as { code?: unknown; message?: unknown } | undefined) : undefined;
+  if (!cause || typeof cause !== 'object') return message;
+  const detail = [cause.code, cause.message].filter((part) => typeof part === 'string' && part).join(' ');
+  return detail ? `${message} (${detail})` : message;
+}
+
 /** Host of a media URL for logs: the path and query are a signed token and stay out. */
 const hostOf = (url: string) => (URL.canParse(url) ? new URL(url).hostname : 'invalid-url');
 
@@ -133,13 +148,13 @@ export async function downloadFirstMedia(
       } catch (err) {
         const retry = attempt === 1 && isTransientMediaError(err);
         console.warn(
-          `${prefix} download from ${hostOf(url)} failed: ${errorMessage(err)}${retry ? ' (retrying)' : ''}`,
+          `${prefix} download from ${hostOf(url)} failed: ${describeDownloadError(err)}${retry ? ' (retrying)' : ''}`,
         );
         if (retry) {
           await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
           continue;
         }
-        failures.push(`${hostOf(url)}: ${errorMessage(err)}`);
+        failures.push(`${hostOf(url)}: ${describeDownloadError(err)}`);
         break;
       }
     }
