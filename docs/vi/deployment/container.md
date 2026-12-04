@@ -81,7 +81,6 @@ Phiên Zalo đã mã hoá nằm trên volume `zalo-data`, nên khởi động l�
   `isFiltered=1` (máy chủ có tin nhắn nhưng giữ lại không trả); DM được giữ trên
   điện thoại, không nằm trên máy chủ Zalo. App của chính Zalo chỉ lấy được các chat cũ qua
   việc chuyển "đồng bộ tin nhắn" từ điện thoại, mà không client bên thứ ba nào dùng được.
-- **Thời gian gốc** cho tin nhắn được lấy lại/backfill (chúng mang thời gian của bridge).
 
 ## Xử lý sự cố
 

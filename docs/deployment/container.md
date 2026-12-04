@@ -81,7 +81,6 @@ re-login silently (`[zalo] re-logged in from saved credentials`).
   `isFiltered=1` (the server has the messages but withholds them); DMs are kept on the
   phone, not on Zalo's servers. Zalo's own apps get old chats only via the phone's
   "sync messages" transfer, which no third-party client can use.
-- **Original timestamps** for caught-up/backfilled messages (they carry bridge time).
 
 ## Troubleshooting
 

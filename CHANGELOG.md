@@ -151,6 +151,10 @@ voice|video`), the same as mautrix-meta does since November 2026; the body ("Cuá
 
 ### Fixed
 
+- Messages caught up after a restart all showed the time the bridge posted them, not the time
+  they were sent on Zalo. Inbound messages are now sent with `?ts=` (appservice timestamp
+  massaging, as mautrix bridges do), so they keep their Zalo send time. A missing, invalid or
+  future timestamp falls back to the homeserver's time.
 - A Zalo sticker could arrive in Matrix as a bare `[Zalo sticker]` notice. A still (not
   animated) sticker was downloaded only from the URL that zca-js's `getStickersDetail` returns,
   and zca-js drops a failed lookup silently, so the bridge got no URL and no error was logged.

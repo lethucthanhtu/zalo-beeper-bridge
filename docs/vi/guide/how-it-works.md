@@ -55,7 +55,7 @@ Zalo không gửi lại những tin nhắn đến khi bridge tạm dừng (conta
 [sync] catch-up: 42 missed message(s) to bridge
 ```
 
-Nếu có hơn khoảng 500 tin nhắn cùng loại đến, log thêm `(stopped at the page limit)` và những tin mới nhất trong số đó không được lấy về. Hãy khởi động lại bridge để chạy thêm một lần lấy lại từ điểm đó. Tin nhắn được lấy lại mang thời gian lúc chúng được bridge, không phải thời gian gốc.
+Nếu có hơn khoảng 500 tin nhắn cùng loại đến, log thêm `(stopped at the page limit)` và những tin mới nhất trong số đó không được lấy về. Hãy khởi động lại bridge để chạy thêm một lần lấy lại từ điểm đó. Tin nhắn được lấy lại giữ nguyên thời gian gửi gốc trên Zalo.
 
 ## Trạng thái tài khoản trên Beeper
 
@@ -74,4 +74,3 @@ Việc `bbctl proxy` kết nối lại có thể xoá trạng thái này, nên b
 
 - **Lịch sử từ trước lúc đăng nhập.** Zalo chỉ cung cấp cho phiên web những tin nhắn nhận được sau khi phiên được tạo. Lịch sử nhóm từ cloud trả về đã bị lọc, còn DM được giữ trên điện thoại chứ không nằm trên máy chủ Zalo. [Công cụ nhập lịch sử](../history-import/) khắc phục bằng cách đọc kho dữ liệu local của Zalo PC.
 - **Hai phiên web.** Mở Zalo Web ở nơi khác sẽ đá bridge ra.
-- **Thời gian gốc khi lấy lại tin nhắn trực tiếp.** Chỉ công cụ nhập lịch sử mới đặt được thời gian gốc.

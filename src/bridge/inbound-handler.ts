@@ -26,6 +26,7 @@ import type { PortalManager } from './portal-manager.ts';
 import type { PuppetRegistry } from './puppet-registry.ts';
 import type { ZaloMessage, ZaloPinEvent, ZaloPoll, ZaloPollEvent } from '../zalo/types.ts';
 import { errorMessage } from '../error-message.ts';
+import { withOriginTimestamp } from '../matrix/origin-ts.ts';
 
 /** Collaborators and settings the inbound pipeline needs. */
 export type InboundHandlerDeps = {
@@ -128,7 +129,8 @@ export class InboundHandler {
     this.enqueue(msg.threadId, `inbound ${msg.msgId}`, async () => {
       timer.lap('queue');
       try {
-        await this.process(msg, timer);
+        // Posted with the Zalo send time, not the time it is bridged (catch-up replays)
+        await withOriginTimestamp(msg.timestamp, () => this.process(msg, timer));
       } finally {
         timer.finish();
       }

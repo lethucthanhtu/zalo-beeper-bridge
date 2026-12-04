@@ -29,6 +29,7 @@ import {
   type MembershipClient,
   type SendingClient,
 } from './matrix/crypto.ts';
+import { installOriginTimestamp, type TimestampedClient } from './matrix/origin-ts.ts';
 import { AVATAR_MAX_BYTES, createZaloStatePublisher } from './matrix/beeper-bridge-state.ts';
 import { fetchMediaCapped } from './bridge/media-fetch.ts';
 import { handleBotEvent, type BotCommandContext } from './matrix/bot-commands.ts';
@@ -325,6 +326,9 @@ zalo.on(
 
 // Appservice MUST be up before the Zalo listener: intents throw pre-initialise,
 // and the old_messages replay burst arrives immediately on ws connect
+// Inbound Zalo messages keep their own send time (`?ts=`), so a catch-up after a restart
+// does not stamp every missed message with the time it was replayed
+installOriginTimestamp(MatrixClient.prototype as unknown as TimestampedClient);
 // Experimental encryption: a crypto device for the bot, fed from appservice transactions.
 // A failure here leaves the bridge running unencrypted.
 let cryptoAppService: ReturnType<typeof createCryptoAppService> | undefined;

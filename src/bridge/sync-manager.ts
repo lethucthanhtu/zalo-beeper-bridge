@@ -252,7 +252,7 @@ export class SyncManager {
       `Sync done: ${portalsEnsured}/${targets.length} pinned/group conversations ensured (${pinned.length} pinned, ${groupIds.length} groups).`,
       `Recent history: ${replay.length} messages across ${dmThreads.size} DMs + ${groupThreads.size} groups ` +
         `(${userPages.pages} DM pages${userPages.complete ? ', complete' : ''}; ${groupPages.pages} group pages${groupPages.complete ? ', complete' : ''}).`,
-      'Empty conversations are filled oldest-first in the background (timestamps = sync time); rooms that already had messages are left as-is.',
+      'Empty conversations are filled oldest-first in the background (with their original Zalo timestamps); rooms that already had messages are left as-is.',
       'Zalo keeps no server-side DM history: DMs appear from their next message on.',
     ];
     if (failures.length) lines.push(`Failures: ${failures.join('; ')}`);

@@ -55,7 +55,7 @@ Zalo does not resend messages that arrived while the bridge was away (container 
 [sync] catch-up: 42 missed message(s) to bridge
 ```
 
-If more than about 500 messages of one kind arrived, the log adds `(stopped at the page limit)` and the newest of them are not fetched. Restart the bridge to run another catch-up from there. Caught-up messages carry the time they were bridged, not the original time.
+If more than about 500 messages of one kind arrived, the log adds `(stopped at the page limit)` and the newest of them are not fetched. Restart the bridge to run another catch-up from there. Caught-up messages keep their original Zalo send time.
 
 ## Beeper account state
 
@@ -74,4 +74,3 @@ A `bbctl proxy` reconnect can wipe this state, so the bridge re-posts it every m
 
 - **History from before the login.** Zalo serves a web session only the messages it received after the session was created. Group history from the cloud comes back filtered, and DMs are kept on the phone, not on Zalo's servers. The [history importer](../history-import/) works around this by reading Zalo PC's local store.
 - **Two web sessions.** Opening Zalo Web elsewhere kicks the bridge.
-- **Original timestamps for live catch-up.** Only the history importer can set them.
