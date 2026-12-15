@@ -201,6 +201,7 @@ describe('reaction sync — target resolved by client msg id (Zalo mobile sends 
     t.store.recordMessage('gm1', '!g:x', '$gmsg1', 'inbound', null, 'gcli1', 'u2');
     t.store.recordMessage('gm2', '!g:x', '$gmsg2', 'inbound', null, 'dupcli', 'u2');
     t.store.recordMessage('gm3', '!g:x', '$gmsg3', 'inbound', null, 'dupcli', 'u2');
+    t.store.recordMessage('gm4', '!g:x', null, 'inbound', null, 'nullcli', 'u2'); // no Matrix event yet
     return t;
   }
   const own = (over: Partial<ZaloReactionEvent>) =>
@@ -233,12 +234,26 @@ describe('reaction sync — target resolved by client msg id (Zalo mobile sends 
     expect(t.store.getReactions('gm1', 'me')).toHaveLength(1);
   });
 
-  it('falls back to the client msg id when the global id is not a bridged message', async () => {
+  it('does not guess from the client msg id when the global id is a real but unknown message', async () => {
     const t = setupGroup();
     const lines = await logged(() =>
       t.presence.handleReaction(own({ targetMsgId: 'unknown', targetCliMsgId: 'gcli1' })),
     );
+    expect(lines).toEqual(['[reaction] in group=1 self=1 own=1 icon=known outcome=no-target via=none']);
+    expect(t.ownerSend).not.toHaveBeenCalled();
+  });
+
+  it('falls back to the client msg id when the global id row has no Matrix event yet', async () => {
+    const t = setupGroup();
+    const lines = await logged(() => t.presence.handleReaction(own({ targetMsgId: 'gm4', targetCliMsgId: 'gcli1' })));
     expect(lines).toEqual(['[reaction] in group=1 self=1 own=1 icon=known outcome=posted via=cli']);
+  });
+
+  it('drops a reaction whose single client msg id row has no Matrix event yet', async () => {
+    const t = setupGroup();
+    const lines = await logged(() => t.presence.handleReaction(own({ targetCliMsgId: 'nullcli' })));
+    expect(lines).toEqual(['[reaction] in group=1 self=1 own=1 icon=known outcome=no-target via=none']);
+    expect(t.ownerSend).not.toHaveBeenCalled();
   });
 
   it('redacts the rows recorded under the real msg id when the removal carries only the client msg id', async () => {

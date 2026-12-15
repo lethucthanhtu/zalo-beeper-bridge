@@ -168,11 +168,13 @@ export class PresenceHandler {
     let target: { eventId: string; roomId: string } | null = null;
     let targetMsgId = '';
     const byGlobalId = event.targetMsgId ? this.store.getEventByZaloMsgId(event.targetMsgId) : null;
-    if (event.targetMsgId && byGlobalId?.eventId) {
+    if (byGlobalId?.eventId) {
       target = { eventId: byGlobalId.eventId, roomId: byGlobalId.roomId };
-      targetMsgId = event.targetMsgId;
+      targetMsgId = event.targetMsgId ?? ''; // set whenever byGlobalId is
       via = 'gmsg';
-    } else if (event.targetCliMsgId) {
+    } else if (event.targetCliMsgId && (!event.targetMsgId || byGlobalId)) {
+      // Fall back only when the global id is absent or its row has no Matrix event yet; a real
+      // global id we do not know means another message, so it must not be guessed from cMsgID
       const portal = this.store.getPortalByThread(event.threadId);
       const row = portal ? this.store.getMessageByCliMsgId(portal.room_id, event.targetCliMsgId) : null;
       if (row?.event_id) {
