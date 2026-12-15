@@ -25,6 +25,7 @@ tail -f ~/zalo-beeper-bridge/logs/bridge.log   # đường dẫn đặt trong pl
 | `[zalo:http]`  | Yêu cầu lịch sử gần đây (`ZALO_WS_TRACE=1`)        |
 | `[bridge]`     | Xử lý tin nhắn đến và đi                           |
 | `[call]`       | Thông báo cuộc gọi đang đổ chuông                  |
+| `[reaction]`   | Reaction Zalo gửi đến (chẩn đoán)                  |
 | `[sync]`       | Lệnh `sync` và catch-up sau khi kết nối lại        |
 | `[beeper]`     | Beeper account state và thương hiệu mạng           |
 | `[media]`      | Tải về từ Zalo CDN                                 |
@@ -81,6 +82,15 @@ Có hai thông báo được đăng dưới dạng notice **trong chat** thay v�
 | `ringing thread=<uid> call=<id> video=<bool>` | Có cuộc gọi Zalo đang đổ chuông; người gọi đăng "📞 Cuộc gọi đến…" trong DM. Thông báo bị gỡ khi hết đổ chuông. |
 | `ring notice for call=<id> failed:`           | Không đăng được thông báo đổ chuông. Ô nhật ký cuộc gọi vẫn đến sau khi cuộc gọi kết thúc.                      |
 | `ring redact <eventId> failed:`               | Không gỡ được thông báo đổ chuông; hãy xoá nó trong Beeper.                                                     |
+
+## `[reaction]`
+
+Một dòng cho mỗi reaction Zalo gửi đến bridge, để biết reaction bị mất ở đâu. Chỉ có cờ, không bao giờ có id, tên hay icon.
+
+| Dòng log                                                                                 | Ý nghĩa                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `in group=<0\|1> self=<0\|1> own=<0\|1> icon=<known\|unknown\|remove> outcome=<outcome>` | `group=1` là nhóm. `self=1` là reaction Zalo đánh dấu của chính tài khoản bạn; `own=1` là reaction bridge coi là của bạn. `icon` là `known` (có trong bảng icon của bridge), `unknown` (hiện thành trái tim) hoặc `remove`. `outcome` là `posted`, `removed`, `dup` (đã hiển thị), `echo` (vọng lại của việc gỡ reaction trong Beeper), `no-target` (tin chưa từng được bridge), `no-uid` (chưa biết id Zalo của bạn) hoặc `failed` (Matrix từ chối; có kèm cảnh báo). |
+| `in dropped=no-target-id group=<0\|1> self=<0\|1>`                                       | Sự kiện reaction không có id tin nhắn đích hoặc id người gửi, nên bridge bỏ nó trước khi xử lý.                                                                                                                                                                                                                                                                                                                                                                        |
 
 ## `[sync]`
 

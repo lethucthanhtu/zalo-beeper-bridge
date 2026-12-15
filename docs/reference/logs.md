@@ -25,6 +25,7 @@ tail -f ~/zalo-beeper-bridge/logs/bridge.log   # path set in the plist
 | `[zalo:http]`  | Recent-history requests (`ZALO_WS_TRACE=1`)  |
 | `[bridge]`     | Inbound and outbound message handling        |
 | `[call]`       | Incoming-call ringing notice                 |
+| `[reaction]`   | Inbound Zalo reactions (diagnostic)          |
 | `[sync]`       | The `sync` command and reconnect catch-up    |
 | `[beeper]`     | Beeper account state and network branding    |
 | `[media]`      | Zalo CDN downloads                           |
@@ -84,6 +85,15 @@ Two messages are posted as notices **in the chat** instead of logged: `[bridge] 
 | `ringing thread=<uid> call=<id> video=<bool>` | A Zalo call is ringing; the caller posted "📞 Cuộc gọi đến…" in the DM. It is removed when the call stops ringing. |
 | `ring notice for call=<id> failed:`           | The ringing notice could not be posted. The call-log tile still arrives after the call.                            |
 | `ring redact <eventId> failed:`               | The ringing notice could not be removed; delete it in Beeper.                                                      |
+
+## `[reaction]`
+
+One line for every reaction Zalo sends the bridge, to show where a reaction is lost. Flags only, never ids, names or the icon.
+
+| Line                                                                                     | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `in group=<0\|1> self=<0\|1> own=<0\|1> icon=<known\|unknown\|remove> outcome=<outcome>` | `group=1` is a group chat. `self=1` is a reaction Zalo marks as your account's own; `own=1` is one the bridge treats as yours. `icon` is `known` (in the bridge's palette), `unknown` (shown as a heart) or `remove`. `outcome` is `posted`, `removed`, `dup` (already shown), `echo` (echo of a removal made in Beeper), `no-target` (the message was never bridged), `no-uid` (your own Zalo id is not known yet) or `failed` (Matrix refused it; a warning follows). |
+| `in dropped=no-target-id group=<0\|1> self=<0\|1>`                                       | The reaction event had no target message id or no sender id, so the bridge dropped it before handling it.                                                                                                                                                                                                                                                                                                                                                               |
 
 ## `[sync]`
 

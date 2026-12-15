@@ -375,7 +375,13 @@ export class ZaloClient extends EventEmitter<ZaloClientEvents> {
     });
     this.api.listener.on('reaction', (reaction) => {
       const targetMsgId = reaction?.data?.content?.rMsg?.[0]?.gMsgID;
-      if (!targetMsgId || !reaction.data.uidFrom) return;
+      if (!targetMsgId || !reaction.data.uidFrom) {
+        // Diagnostic: a reaction dropped before the bridge sees it (flags only, never ids)
+        console.log(
+          `[reaction] in dropped=no-target-id group=${reaction?.isGroup ? 1 : 0} self=${reaction?.isSelf ? 1 : 0}`,
+        );
+        return;
+      }
       this.emit('reaction', {
         threadId: String(reaction.threadId),
         threadType: reaction.isGroup ? 'group' : 'user',

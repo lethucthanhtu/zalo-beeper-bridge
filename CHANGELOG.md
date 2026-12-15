@@ -12,6 +12,10 @@ This repository is a fork of
 
 ### Added
 
+- Reaction diagnostic log. Every reaction Zalo sends writes one
+  `[reaction] in group=… self=… own=… icon=… outcome=…` line (and `[reaction] in dropped=no-target-id`
+  when the event has no target or sender id), flags only, never ids, names or the icon. This is to
+  find where the owner's own phone reactions are lost in groups.
 - Incoming-call notice. While a Zalo call rings, the caller's ghost posts "📞 Cuộc gọi đến…"
   (or "📹 Cuộc gọi video đến…") in the DM portal, so Beeper raises a notification during the
   ring instead of only after the call. The notice is removed when the call is answered,

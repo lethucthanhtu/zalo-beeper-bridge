@@ -90,6 +90,11 @@ export function emojiToZalo(emoji: string): string {
   return EMOJI_TO_ZALO[emoji] ?? Reactions.HEART;
 }
 
+/** True when the icon code is in the palette zaloToEmoji knows (anything else renders as a heart). */
+export function isKnownZaloIcon(icon: string): boolean {
+  return Object.hasOwn(ZALO_TO_EMOJI, icon);
+}
+
 /**
  * Inbound (Zalo→Beeper): Zalo reaction icon code → unicode emoji for the Matrix reaction.
  * Unknown codes render as ❤️ so the reaction is never lost.

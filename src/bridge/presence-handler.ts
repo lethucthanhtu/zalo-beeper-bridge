@@ -7,13 +7,16 @@ import type { EchoSuppressor } from './echo-suppressor.ts';
 import type { MappingStore } from './mapping-store.ts';
 import { rememberBridgedEvent, SELF_BRIDGE_MARKER, type BridgedEvents } from './self-bridge.ts';
 import type { PuppetRegistry } from './puppet-registry.ts';
-import { zaloToEmoji } from '../zalo/reaction-map.ts';
+import { isKnownZaloIcon, zaloToEmoji } from '../zalo/reaction-map.ts';
 import type { ZaloClient } from '../zalo/zalo-client.ts';
 import type { ZaloReactionEvent, ZaloSeenEvent, ZaloTypingEvent } from '../zalo/types.ts';
 import { errorMessage } from '../error-message.ts';
 
 /** A ghost's typing indicator is cleared after this long without a new typing event. */
 const TYPING_STOP_MS = 8_000;
+
+/** How an inbound Zalo reaction ended; the last field of the `[reaction] in …` log line. */
+type ReactionOutcome = 'posted' | 'removed' | 'no-uid' | 'no-target' | 'dup' | 'echo' | 'failed';
 
 /** What PresenceHandler needs to mirror the owner's own phone reactions as the owner. */
 export type PresenceOwnerDeps = {
@@ -141,6 +144,7 @@ export class PresenceHandler {
    * an empty icon, meaning "all of this user's reactions on the message") can redact it.
    * Echoes of reactions made in Beeper are recognised by the stored row (same icon) and,
    * for removals, by the EchoSuppressor guard. Matrix failures are logged, not thrown.
+   * Every call writes one `[reaction] in …` diagnostic line (flags and outcome only).
    *
    * @param event - Zalo reaction event.
    * @throws Errors from `puppets.ensurePuppet` (ghost registration/profile).
@@ -149,14 +153,22 @@ export class PresenceHandler {
     const ownId = this.getOwnZaloId();
     const isOwn = event.isSelf || (ownId !== null && event.senderId === ownId);
     const senderId = isOwn ? ownId : event.senderId;
-    if (!senderId) return; // own reaction while our uid is unknown — can't attribute it
+    // One line per reaction, no ids/names/icons: tells where an owner's reaction is lost
+    const outcome = (result: ReactionOutcome): void => {
+      const icon = !event.icon ? 'remove' : isKnownZaloIcon(event.icon) ? 'known' : 'unknown';
+      console.log(
+        `[reaction] in group=${event.threadType === 'group' ? 1 : 0} self=${event.isSelf ? 1 : 0}` +
+          ` own=${isOwn ? 1 : 0} icon=${icon} outcome=${result}`,
+      );
+    };
+    if (!senderId) return outcome('no-uid'); // own reaction while our uid is unknown — can't attribute it
     const target = this.store.getEventByZaloMsgId(event.targetMsgId);
-    if (!target?.eventId) return; // reacted-to message not bridged
+    if (!target?.eventId) return outcome('no-target'); // reacted-to message not bridged
     const existing = this.store.getReactions(event.targetMsgId, senderId);
 
     if (!event.icon) {
       // Echo of a removal made in Beeper: the rows were already dropped there
-      if (isOwn && this.owner.echo.consumeReactionRemoval(event.threadId, event.targetMsgId)) return;
+      if (isOwn && this.owner.echo.consumeReactionRemoval(event.threadId, event.targetMsgId)) return outcome('echo');
       const intent = isOwn ? this.owner.ownerIntent() : this.puppets.intentFor(senderId);
       for (const row of existing) {
         this.store.deleteReaction(row.event_id); // first: the redaction echoes to OutboundHandler
@@ -164,10 +176,10 @@ export class PresenceHandler {
           .redactEvent(row.room_id, row.event_id, 'Reaction removed on Zalo')
           .catch((err: unknown) => console.warn(`reaction redact ${row.event_id} failed:`, errorMessage(err)));
       }
-      return;
+      return outcome('removed');
     }
     // Already shown (echo of a Beeper reaction, or a replayed event)
-    if (existing.some((row) => row.zalo_icon === event.icon)) return;
+    if (existing.some((row) => row.zalo_icon === event.icon)) return outcome('dup');
     const content: Record<string, unknown> = {
       'm.relates_to': { rel_type: 'm.annotation', event_id: target.eventId, key: zaloToEmoji(event.icon) },
     };
@@ -184,7 +196,7 @@ export class PresenceHandler {
       }
     } catch (err) {
       console.warn('inbound reaction failed:', errorMessage(err));
-      return;
+      return outcome('failed');
     }
     this.store.recordReaction({
       event_id: eventId,
@@ -193,6 +205,7 @@ export class PresenceHandler {
       sender_id: senderId,
       zalo_icon: event.icon,
     });
+    outcome('posted');
   }
 
   /**
