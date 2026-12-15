@@ -111,7 +111,7 @@ export default defineConfig({
   cleanUrls: true,
   lastUpdated: true,
   // Internal planning notes live next to the docs but are never published.
-  srcExclude: ['*-plan.md'],
+  srcExclude: ['*-plan.md', 'STATUS.md'],
   head: [['meta', { name: 'theme-color', content: '#0068ff' }]],
 
   // English is the default and lives at the site root; Vietnamese lives under /vi/.

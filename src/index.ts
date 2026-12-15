@@ -10,6 +10,7 @@ import { MediaRepairQueue } from './bridge/media-repair.ts';
 import { MappingStore } from './bridge/mapping-store.ts';
 import { ownerIntent } from './bridge/owner-intent.ts';
 import { OutboundHandler } from './bridge/outbound-handler.ts';
+import { GroupNameBackfill } from './bridge/group-name-backfill.ts';
 import { PortalManager } from './bridge/portal-manager.ts';
 import { CallRingHandler } from './bridge/call-ring.ts';
 import { PresenceHandler } from './bridge/presence-handler.ts';
@@ -169,6 +170,11 @@ const outbound = new OutboundHandler({
   bridgedEventIds,
 });
 const syncManager = new SyncManager({ zalo, portals, inbound, store });
+const groupNameBackfill = new GroupNameBackfill({
+  store,
+  lookup: (groupIds) => zalo.getGroupNames(groupIds),
+  rename: (threadId, name) => portals.renameGroupPortal(threadId, name),
+});
 const botContext: BotCommandContext = {
   bridge,
   zalo,
@@ -277,7 +283,13 @@ zalo.on('dead', (reason) => {
 zalo.on('loggedOut', () => void publishZaloState('LOGGED_OUT'));
 // After every (re)connect: fetch what arrived while the bridge was away (sleep, restart)
 zalo.on('catchUp', () => {
-  syncManager.catchUp().catch((err: unknown) => console.warn('[sync] catch-up failed:', errorMessage(err)));
+  syncManager
+    .catchUp()
+    .catch((err: unknown) => console.warn('[sync] catch-up failed:', errorMessage(err)))
+    // once per process, after the first catch-up: groups renamed while the bridge was away
+    // never produced an event (a reconnect in the same process does not repeat it)
+    .then(() => groupNameBackfill.run())
+    .catch((err: unknown) => console.warn('[sync] group names failed:', errorMessage(err)));
 });
 // Every Zalo message (incoming and own) → inbound handler (Zalo → Matrix)
 zalo.on('message', (message) => {

@@ -28,6 +28,10 @@ function findMarkdownFiles(dir: string, baseDir: string = dir): string[] {
       if (entry === 'changelog.md') {
         continue;
       }
+      // Skip STATUS.md, the project manager's working note (not a published page)
+      if (entry === 'STATUS.md') {
+        continue;
+      }
       results.push(relative(baseDir, fullPath).replace(/\\/g, '/'));
     }
   }

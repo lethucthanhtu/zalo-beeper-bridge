@@ -155,6 +155,11 @@ voice|video`), the same as mautrix-meta does since November 2026; the body ("Cuá
   was created. A group `update` / `update_setting` event that carries a new name now sets
   `m.room.name` and refreshes the bridge-info name, without any extra Zalo request. An event
   whose name matches the stored one writes nothing.
+  Groups renamed while the bridge was off, or before this fix, are corrected once at start-up:
+  after the first catch-up the bridge asks Zalo for the current names, one request per 20
+  groups with a 3 s pause (51 groups = 3 requests), and renames the rooms that differ. It logs
+  one `[sync] group names: checked=N renamed=N failed=N` line and does not run again until the
+  next start.
 - Messages caught up after a restart all showed the time the bridge posted them, not the time
   they were sent on Zalo. Inbound messages are now sent with `?ts=` (appservice timestamp
   massaging, as mautrix bridges do), so they keep their Zalo send time. A missing, invalid or

@@ -645,6 +645,27 @@ export class ZaloClient extends EventEmitter<ZaloClientEvents> {
   }
 
   /**
+   * Display names of many groups in ONE getGroupInfo call (the caller keeps batches small and
+   * paced). Groups without a name, and ids Zalo does not return, are left out of the map.
+   * Null when unavailable (errors logged, never thrown).
+   */
+  async getGroupNames(threadIds: string[]): Promise<Map<string, string> | null> {
+    if (!this.api) return null;
+    try {
+      const info = await this.api.getGroupInfo(threadIds);
+      const names = new Map<string, string>();
+      for (const id of threadIds) {
+        const name = (info.gridInfoMap[id] as { name?: string } | undefined)?.name;
+        if (name) names.set(id, name);
+      }
+      return names;
+    } catch (err) {
+      console.warn(`getGroupInfo(${threadIds.length} groups) failed:`, errorMessage(err));
+      return null;
+    }
+  }
+
+  /**
    * React to a Zalo message (Beeper→Zalo). Not rate-limited — it's a control action, not a message.
    * `icon` is a Zalo icon code (see reaction-map `emojiToZalo`); `Reactions.NONE` ("")
    * removes all of the account's reactions on the message.

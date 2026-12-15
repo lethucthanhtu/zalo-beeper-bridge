@@ -49,26 +49,28 @@ tail -f ~/zalo-beeper-bridge/logs/bridge.log   # đường dẫn đặt trong pl
 | `listener DEAD: <reason> — send 'login'…`                   | Zalo đã kết thúc phiên (cookie hết hạn, hoặc Zalo Web mở ở nơi khác). Xem [Xử lý sự cố](../troubleshooting). |
 | `E2EE DM push (cmd 551) seen — rerouting to the DM handler` | Một DM đến dưới định dạng push mã hoá mới hơn của Zalo và được xử lý như DM thông thường.                    |
 | `history batch type=group\|user raw=N usable=N`             | Một trang lịch sử gần đây đã được lấy về.                                                                    |
+| `group rename thread=<id>[ (own)]`                          | Một nhóm Zalo vừa được đổi tên (bởi người khác, hoặc `(own)` là bạn); tên phòng Beeper đổi theo.             |
 | `unhandled ws cmd N (subCmd N) — not bridged`               | Zalo gửi một kiểu sự kiện mà bridge không xử lý.                                                             |
 
 Với `ZALO_WS_TRACE=1`, bridge còn ghi `[zalo:ws] cmd=… sub=… bytes=…` cho mỗi frame websocket, `[zalo:ws] cmd N shape: …` (tên khóa và kiểu dữ liệu) cho mỗi frame của cmd chưa xử lý, `[zalo:ws] control act_type=… act=… shape=…` cho mỗi control cmd 601, và `[zalo:http] getCloudMessage <groupId> cursor=… msgs=N` cộng với metadata cursor của phản hồi (không bao giờ có nội dung tin nhắn) cho mỗi yêu cầu lịch sử. Chỉ dùng khi debug; log này rất dài.
 
 ## `[bridge]`
 
-| Dòng log                                                          | Ý nghĩa                                                                                                                       |
-| ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `account <uid>: N portals, N messages assigned`                   | Các dòng cũ hơn được gắn nhãn với tài khoản đã đăng nhập (một lần, sau khi nâng cấp).                                         |
-| `removed N malformed portal(s)`                                   | Dọn dẹp lúc khởi động các portal mà một lệnh `sync` cũ đã tạo với id không hợp lệ; bạn rời khỏi các phòng trống đó.           |
-| `profile repair: N profiles checked, N named, N avatars set`      | Các ghost thiếu tên hoặc avatar được tra cứu lại.                                                                             |
-| `profile repair lookup failed`                                    | Lượt tra cứu đó thất bại; nó sẽ được thử lại sau.                                                                             |
-| `inbound <msgId> failed:`                                         | Một tin nhắn Zalo không thể đăng lên Beeper.                                                                                  |
-| `unsupported Zalo msgType <type> (content keys: …)`               | Một kiểu tin nhắn Zalo mới. Beeper hiển thị một placeholder; xem [Xử lý sự cố](../troubleshooting#unknown-zalo-message-type). |
-| `reply target not bridged`                                        | Một tin nhắn trả lời trên Zalo trích dẫn một tin nhắn không có sự kiện Beeper (ví dụ cũ hơn bridge).                          |
-| `redact … failed`                                                 | Một lượt thu hồi từ Zalo không thể áp dụng trong Beeper.                                                                      |
-| `chat.delete without message ids`                                 | Một sự kiện "xoá ở phía tôi" của Zalo không kèm id đã bị bỏ qua.                                                              |
-| `owner auto-join … failed (manual accept needed)`                 | Chấp nhận lời mời vào phòng trong Beeper bằng tay.                                                                            |
-| `owner leave … failed`                                            | Việc rời khỏi portal lỗi cấu trúc thay cho bạn thất bại; các dòng của nó dù sao cũng bị bỏ.                                   |
-| `recording the Zalo account failed (retried on the next connect)` | Dòng `account` không thể ghi (thường do công cụ nhập đang giữ khoá cơ sở dữ liệu).                                            |
+| Dòng log                                                          | Ý nghĩa                                                                                                                                                   |
+| ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `account <uid>: N portals, N messages assigned`                   | Các dòng cũ hơn được gắn nhãn với tài khoản đã đăng nhập (một lần, sau khi nâng cấp).                                                                     |
+| `removed N malformed portal(s)`                                   | Dọn dẹp lúc khởi động các portal mà một lệnh `sync` cũ đã tạo với id không hợp lệ; bạn rời khỏi các phòng trống đó.                                       |
+| `profile repair: N profiles checked, N named, N avatars set`      | Các ghost thiếu tên hoặc avatar được tra cứu lại.                                                                                                         |
+| `profile repair lookup failed`                                    | Lượt tra cứu đó thất bại; nó sẽ được thử lại sau.                                                                                                         |
+| `inbound <msgId> failed:`                                         | Một tin nhắn Zalo không thể đăng lên Beeper.                                                                                                              |
+| `unsupported Zalo msgType <type> (content keys: …)`               | Một kiểu tin nhắn Zalo mới. Beeper hiển thị một placeholder; xem [Xử lý sự cố](../troubleshooting#unknown-zalo-message-type).                             |
+| `reply target not bridged`                                        | Một tin nhắn trả lời trên Zalo trích dẫn một tin nhắn không có sự kiện Beeper (ví dụ cũ hơn bridge).                                                      |
+| `redact … failed`                                                 | Một lượt thu hồi từ Zalo không thể áp dụng trong Beeper.                                                                                                  |
+| `chat.delete without message ids`                                 | Một sự kiện "xoá ở phía tôi" của Zalo không kèm id đã bị bỏ qua.                                                                                          |
+| `owner auto-join … failed (manual accept needed)`                 | Chấp nhận lời mời vào phòng trong Beeper bằng tay.                                                                                                        |
+| `owner leave … failed`                                            | Việc rời khỏi portal lỗi cấu trúc thay cho bạn thất bại; các dòng của nó dù sao cũng bị bỏ.                                                               |
+| `recording the Zalo account failed (retried on the next connect)` | Dòng `account` không thể ghi (thường do công cụ nhập đang giữ khoá cơ sở dữ liệu).                                                                        |
+| `group rename failed:`                                            | Không áp dụng được việc đổi tên nhóm Zalo lên phòng (ví dụ homeserver từ chối). Sự kiện đổi tên tiếp theo hoặc lần kiểm tra khi khởi động sau sẽ thử lại. |
 
 Có hai thông báo được đăng dưới dạng notice **trong chat** thay vì ghi log: `[bridge] this message type is not supported outbound yet` (bạn đã gửi thứ mà bridge chưa hỗ trợ gửi sang Zalo) và `[bridge] Zalo only allows recalling your own messages` (bạn đã xoá tin nhắn của người khác).
 
@@ -82,11 +84,14 @@ Có hai thông báo được đăng dưới dạng notice **trong chat** thay v�
 
 ## `[sync]`
 
-| Dòng log                                                        | Ý nghĩa                                                                  |
-| --------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `catch-up user\|group: N page(s)[ (stopped at the page limit)]` | Lịch sử gần đây được đọc sau một lần kết nối lại.                        |
-| `catch-up: N missed message(s) to bridge`                       | Các tin nhắn đến trong lúc listener ngừng hoạt động, nay đang được đăng. |
-| `catch-up failed:`                                              | Quá trình catch-up thất bại; lần kết nối lại tiếp theo sẽ thử lại.       |
+| Dòng log                                                                     | Ý nghĩa                                                                                                                                                                                                                                                             |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `catch-up user\|group: N page(s)[ (stopped at the page limit)]`              | Lịch sử gần đây được đọc sau một lần kết nối lại.                                                                                                                                                                                                                   |
+| `catch-up: N missed message(s) to bridge`                                    | Các tin nhắn đến trong lúc listener ngừng hoạt động, nay đang được đăng.                                                                                                                                                                                            |
+| `catch-up failed:`                                                           | Quá trình catch-up thất bại; lần kết nối lại tiếp theo sẽ thử lại.                                                                                                                                                                                                  |
+| `group names: checked=N renamed=N failed=N`                                  | Mỗi lần khởi động một lần, sau lần catch-up đầu tiên: bridge hỏi Zalo tên nhóm hiện tại (mỗi 20 nhóm một yêu cầu, cách nhau 3 giây) và đổi tên các phòng có tên khác. Chỉ có số liệu; `failed` gồm các nhóm trong lần tra cứu thất bại và các lần đổi tên thất bại. |
+| `group names: lookup failed:` / `group names: rename of thread=<id> failed:` | Một lô hoặc một phòng không kiểm tra hay đổi tên được. Phần còn lại vẫn chạy tiếp; chỉ thử lại ở lần khởi động sau.                                                                                                                                                 |
+| `group names failed:`                                                        | Cả lượt kiểm tra dừng vì lỗi bất ngờ.                                                                                                                                                                                                                               |
 
 ## `[beeper]`, `[media]`, `[audio]`, `[outbound]`, `[appservice]`
 
