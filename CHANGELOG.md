@@ -151,6 +151,10 @@ voice|video`), the same as mautrix-meta does since November 2026; the body ("Cuá
 
 ### Fixed
 
+- Renaming a Zalo group did not rename its Beeper room: the name was set only when the room
+  was created. A group `update` / `update_setting` event that carries a new name now sets
+  `m.room.name` and refreshes the bridge-info name, without any extra Zalo request. An event
+  whose name matches the stored one writes nothing.
 - Messages caught up after a restart all showed the time the bridge posted them, not the time
   they were sent on Zalo. Inbound messages are now sent with `?ts=` (appservice timestamp
   massaging, as mautrix bridges do), so they keep their Zalo send time. A missing, invalid or

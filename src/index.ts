@@ -294,6 +294,13 @@ zalo.on('pin', (pinEvent) => {
   );
   inbound.handlePin(pinEvent);
 });
+// Group renames (group_event update) → m.room.name, so the Beeper room follows the Zalo group name
+zalo.on('group-rename', (renameEvent) => {
+  console.log(`[zalo] group rename thread=${renameEvent.threadId}${renameEvent.isSelf ? ' (own)' : ''}`);
+  void portals
+    .renameGroupPortal(renameEvent.threadId, renameEvent.name)
+    .catch((err: unknown) => console.warn('[bridge] group rename failed:', errorMessage(err)));
+});
 // Group polls (group_event board topics) → MSC3381 poll events
 zalo.on('poll', (pollEvent) => {
   console.log(`[zalo] poll ${pollEvent.action} thread=${pollEvent.threadId} poll=${pollEvent.pollId}`);

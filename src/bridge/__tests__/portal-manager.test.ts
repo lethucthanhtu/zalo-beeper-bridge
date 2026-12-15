@@ -473,4 +473,57 @@ describe('PortalManager', () => {
     // everyone was checked, so nothing is pending until the recheck window passes
     expect(store.getPuppetsMissingProfile(60_000)).toEqual([]);
   });
+
+  describe('renameGroupPortal', () => {
+    const branding = {
+      name: 'Zalo',
+      logoPath: 'assets/zalo-logo.png',
+      networkId: 'zalo',
+      stateKey: 'beeper.local/sh-zalo',
+    };
+    const setup = () => {
+      const { bridge, intent } = mockBridge();
+      const portals = new PortalManager(
+        bridge,
+        store,
+        new PuppetRegistry(bridge, store, 'beeper.local'),
+        OWNER,
+        branding,
+      );
+      store.insertPortal({ thread_id: 'g1', thread_type: 'group', room_id: '!g1:x', name: 'Old name' });
+      store.insertPortal({ thread_id: 'u1', thread_type: 'user', room_id: '!dm:x', name: 'Alice' });
+      return { portals, intent };
+    };
+
+    it('sets m.room.name, stores the new name and refreshes the bridge info', async () => {
+      const { portals, intent } = setup();
+      await portals.renameGroupPortal('g1', 'New name');
+      expect(intent.sendStateEvent).toHaveBeenCalledWith('!g1:x', 'm.room.name', '', { name: 'New name' });
+      expect(store.getPortalByThread('g1')?.name).toBe('New name');
+      const bridgeInfo = intent.sendStateEvent.mock.calls.filter(([, type]) => type === 'm.bridge');
+      expect(bridgeInfo).toHaveLength(1);
+      expect(bridgeInfo[0]?.[3]).toMatchObject({ channel: { id: 'g1', displayname: 'New name' } });
+    });
+
+    it('writes nothing when the name is unchanged', async () => {
+      const { portals, intent } = setup();
+      await portals.renameGroupPortal('g1', 'Old name');
+      expect(intent.sendStateEvent).not.toHaveBeenCalled();
+    });
+
+    it('ignores a thread without a portal and a DM portal', async () => {
+      const { portals, intent } = setup();
+      await portals.renameGroupPortal('nope', 'X');
+      await portals.renameGroupPortal('u1', 'X');
+      expect(intent.sendStateEvent).not.toHaveBeenCalled();
+      expect(store.getPortalByThread('u1')?.name).toBe('Alice');
+    });
+
+    it('keeps the old name when the room state cannot be sent, so the next event retries', async () => {
+      const { portals, intent } = setup();
+      intent.sendStateEvent.mockRejectedValueOnce(new Error('M_FORBIDDEN'));
+      await expect(portals.renameGroupPortal('g1', 'New name')).rejects.toThrow('M_FORBIDDEN');
+      expect(store.getPortalByThread('g1')?.name).toBe('Old name');
+    });
+  });
 });

@@ -14,6 +14,7 @@ import {
 import { loadCredentials, saveCredentials, clearCredentials } from './credential-store.ts';
 import { normalizeZaloMessage } from './event-normalizer.ts';
 import { normalizeFriendPinEvent, normalizeGroupPinEvent } from './pin-events.ts';
+import { normalizeGroupRenameEvent } from './group-name-events.ts';
 import { normalizeGroupPollEvent, normalizePollDetail } from './poll-events.ts';
 import { installFrameTap, waitForFileDone } from './frame-tap.ts';
 import { ListenerManager } from './listener-manager.ts';
@@ -22,6 +23,7 @@ import type {
   RawZaloMessage,
   ZaloCallSignal,
   ZaloMention,
+  ZaloGroupRenameEvent,
   ZaloMessage,
   ZaloPinEvent,
   ZaloPoll,
@@ -54,6 +56,8 @@ type ZaloClientEvents = {
   typing: [event: ZaloTypingEvent];
   reaction: [event: ZaloReactionEvent];
   pin: [event: ZaloPinEvent];
+  /** a group was renamed (group_event update / update_setting) */
+  'group-rename': [event: ZaloGroupRenameEvent];
   poll: [event: ZaloPollEvent];
   /** call signalling (ringing, answered, cancelled …), from the websocket frame tap */
   call: [signal: ZaloCallSignal];
@@ -383,12 +387,14 @@ export class ZaloClient extends EventEmitter<ZaloClientEvents> {
       });
     });
     // Pins: a group pin is a group_event, a DM pin a friend_event (zca-js emits both on the same listener).
-    // Group polls are board group_events too
+    // Group polls are board group_events too, and so is a group rename
     listener.on('group_event', (groupEvent) => {
       const pin = normalizeGroupPinEvent(groupEvent);
       if (pin) this.emit('pin', pin);
       const poll = normalizeGroupPollEvent(groupEvent);
       if (poll) this.emit('poll', poll);
+      const rename = normalizeGroupRenameEvent(groupEvent);
+      if (rename) this.emit('group-rename', rename);
     });
     listener.on('friend_event', (friendEvent) => {
       const pin = normalizeFriendPinEvent(friendEvent);

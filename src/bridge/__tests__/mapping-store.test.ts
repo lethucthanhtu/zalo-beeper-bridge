@@ -345,4 +345,12 @@ describe('MappingStore accounts (multi-account groundwork, schema v7)', () => {
     expect(store.newestMsgId('user')).toBe('1000');
     expect(store.newestMsgId('group')).toBe('5000');
   });
+
+  it('stores a new portal name without touching other portals', () => {
+    store.insertPortal({ thread_id: 'g1', thread_type: 'group', room_id: '!g1:x', name: 'Old' });
+    store.insertPortal({ thread_id: 'g2', thread_type: 'group', room_id: '!g2:x', name: 'Other' });
+    store.setPortalName('g1', 'New');
+    expect(store.getPortalByThread('g1')?.name).toBe('New');
+    expect(store.getPortalByThread('g2')?.name).toBe('Other');
+  });
 });

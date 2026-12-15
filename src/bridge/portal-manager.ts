@@ -185,6 +185,36 @@ export class PortalManager {
   }
 
   /**
+   * A Zalo group was renamed: sets `m.room.name` (as the bot, which created the room), stores
+   * the name, then refreshes the bridge-info state that carries it. Does nothing when the
+   * thread has no portal, is a DM, or the stored name already matches (no Matrix write).
+   * The name is stored only after the room accepted it, so a failure is retried by the
+   * next event. A failing bridge-info refresh is logged and does not undo the rename.
+   * @throws When the `m.room.name` send fails.
+   */
+  async renameGroupPortal(threadId: string, name: string): Promise<void> {
+    const portal = this.store.getPortalByThread(threadId);
+    if (!portal || portal.thread_type !== 'group' || portal.name === name) return;
+    const intent = this.bridge.getIntent();
+    await intent.sendStateEvent(portal.room_id, 'm.room.name', '', { name });
+    this.store.setPortalName(threadId, name);
+    try {
+      await tagPortalNetwork(
+        intent,
+        portal.room_id,
+        portal.thread_id,
+        name,
+        portal.thread_type,
+        this.branding,
+        this.bridge.getBot().getUserId(),
+        portal.account_id,
+      );
+    } catch (err) {
+      console.warn(`[bridge] bridge-info refresh of ${portal.room_id} after a rename failed:`, errorMessage(err));
+    }
+  }
+
+  /**
    * `channel.displayname` for a portal's bridge-info: the group name, or for a DM the
    * contact's name (DM portals often have no stored name; "Zalo" was a poor stand-in).
    */

@@ -655,6 +655,11 @@ export class MappingStore {
     })();
   }
 
+  /** Stores a portal's display name (a Zalo group rename). No-op when the thread has no portal. */
+  setPortalName(threadId: string, name: string): void {
+    this.db.prepare('UPDATE portal SET name = ? WHERE thread_id = ?').run(name, threadId);
+  }
+
   /**
    * Drops a portal and its message mappings in one transaction (used to discard
    * malformed portals). No-op when the thread has no portal.

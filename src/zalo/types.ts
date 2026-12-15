@@ -109,6 +109,15 @@ export type ZaloPinEvent = {
   topicId?: string;
 };
 
+/** A group was renamed (group_event `update` / `update_setting` carrying the new name). */
+export type ZaloGroupRenameEvent = {
+  threadId: string;
+  /** the group's new name, trimmed */
+  name: string;
+  /** true when the bridged account itself renamed the group */
+  isSelf: boolean;
+};
+
 /** A group poll was created, voted on, locked (update) or deleted (remove) — group_event board topics. */
 export type ZaloPollEvent = {
   threadId: string;
