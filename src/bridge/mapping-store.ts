@@ -812,6 +812,21 @@ export class MappingStore {
   }
 
   /**
+   * The bridged message with this client msgId in a room, only when exactly one row has it
+   * ((room, cli_msg_id) is not unique: a duplicate pair is ambiguous, so it returns null).
+   * Used to find a reaction's target when Zalo sends no global msgId.
+   */
+  getMessageByCliMsgId(
+    roomId: string,
+    cliMsgId: string,
+  ): { zalo_msg_id: string; event_id: string | null; room_id: string } | null {
+    const rows = this.db
+      .prepare('SELECT zalo_msg_id, event_id, room_id FROM message WHERE room_id = ? AND cli_msg_id = ? LIMIT 2')
+      .all(roomId, cliMsgId) as { zalo_msg_id: string; event_id: string | null; room_id: string }[];
+    return rows.length === 1 ? (rows[0] ?? null) : null;
+  }
+
+  /**
    * Matrix event of a bridged message found by its client msgId in a room (reply mapping
    * fallback when the quote's global msgId is unknown). Rows with no recorded sender
    * (owner sends from Beeper) match any sender.

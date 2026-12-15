@@ -120,39 +120,39 @@ describe('reaction diagnostic log', () => {
   it('logs posted for a contact reaction in a group', async () => {
     const t = setup();
     const lines = await logged(() => t.presence.handleReaction(zaloReaction({ threadType: 'group', senderId: 'u2' })));
-    expect(lines).toEqual(['[reaction] in group=1 self=0 own=0 icon=known outcome=posted']);
+    expect(lines).toEqual(['[reaction] in group=1 self=0 own=0 icon=known outcome=posted via=gmsg']);
   });
 
   it("logs posted for the owner's own phone reaction", async () => {
     const t = setup();
     const lines = await logged(() => t.presence.handleReaction(zaloReaction({ isSelf: true, senderId: 'me' })));
-    expect(lines).toEqual(['[reaction] in group=0 self=1 own=1 icon=known outcome=posted']);
+    expect(lines).toEqual(['[reaction] in group=0 self=1 own=1 icon=known outcome=posted via=gmsg']);
   });
 
   it('marks an icon outside the palette as unknown', async () => {
     const t = setup();
     const lines = await logged(() => t.presence.handleReaction(zaloReaction({ icon: '/-new-icon' })));
-    expect(lines).toEqual(['[reaction] in group=0 self=0 own=0 icon=unknown outcome=posted']);
+    expect(lines).toEqual(['[reaction] in group=0 self=0 own=0 icon=unknown outcome=posted via=gmsg']);
   });
 
   it('logs no-target when the reacted-to message was never bridged', async () => {
     const t = setup();
     const lines = await logged(() => t.presence.handleReaction(zaloReaction({ targetMsgId: 'nope' })));
-    expect(lines).toEqual(['[reaction] in group=0 self=0 own=0 icon=known outcome=no-target']);
+    expect(lines).toEqual(['[reaction] in group=0 self=0 own=0 icon=known outcome=no-target via=none']);
   });
 
   it('logs dup when the same icon is already shown', async () => {
     const t = setup();
     await logged(() => t.presence.handleReaction(zaloReaction({})));
     const lines = await logged(() => t.presence.handleReaction(zaloReaction({})));
-    expect(lines).toEqual(['[reaction] in group=0 self=0 own=0 icon=known outcome=dup']);
+    expect(lines).toEqual(['[reaction] in group=0 self=0 own=0 icon=known outcome=dup via=gmsg']);
   });
 
   it('logs removed for an empty icon', async () => {
     const t = setup();
     await logged(() => t.presence.handleReaction(zaloReaction({})));
     const lines = await logged(() => t.presence.handleReaction(zaloReaction({ icon: '' })));
-    expect(lines).toEqual(['[reaction] in group=0 self=0 own=0 icon=remove outcome=removed']);
+    expect(lines).toEqual(['[reaction] in group=0 self=0 own=0 icon=remove outcome=removed via=gmsg']);
   });
 
   it('logs echo for the Zalo echo of a removal made in Beeper', async () => {
@@ -161,20 +161,20 @@ describe('reaction diagnostic log', () => {
     const lines = await logged(() =>
       t.presence.handleReaction(zaloReaction({ isSelf: true, senderId: 'me', icon: '' })),
     );
-    expect(lines).toEqual(['[reaction] in group=0 self=1 own=1 icon=remove outcome=echo']);
+    expect(lines).toEqual(['[reaction] in group=0 self=1 own=1 icon=remove outcome=echo via=gmsg']);
   });
 
   it('logs no-uid for an own reaction while our uid is unknown', async () => {
     const t = setup(null);
     const lines = await logged(() => t.presence.handleReaction(zaloReaction({ isSelf: true, senderId: 'me' })));
-    expect(lines).toEqual(['[reaction] in group=0 self=1 own=1 icon=known outcome=no-uid']);
+    expect(lines).toEqual(['[reaction] in group=0 self=1 own=1 icon=known outcome=no-uid via=none']);
   });
 
   it('logs failed when Matrix refuses the reaction', async () => {
     const t = setup();
     t.ghostSend.mockRejectedValueOnce(new Error('403'));
     const lines = await logged(() => t.presence.handleReaction(zaloReaction({})));
-    expect(lines).toEqual(['[reaction] in group=0 self=0 own=0 icon=known outcome=failed']);
+    expect(lines).toEqual(['[reaction] in group=0 self=0 own=0 icon=known outcome=failed via=gmsg']);
   });
 
   it('never puts an id, name or icon code in the line', async () => {
@@ -183,6 +183,111 @@ describe('reaction diagnostic log', () => {
       t.presence.handleReaction(zaloReaction({ senderId: 'secret-uid', senderName: 'Secret Name', icon: '/-heart' })),
     );
     expect(lines.join('')).not.toMatch(/secret|t1|m1|heart/i);
+  });
+
+  it('logs self=0 own=1 when the reaction is attributed to the owner by uid only', async () => {
+    const t = setup();
+    const lines = await logged(() => t.presence.handleReaction(zaloReaction({ isSelf: false, senderId: 'me' })));
+    expect(lines).toEqual(['[reaction] in group=0 self=0 own=1 icon=known outcome=posted via=gmsg']);
+    expect(t.ownerSend).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('reaction sync — target resolved by client msg id (Zalo mobile sends gMsgID 0)', () => {
+  /** A group room with one bridged message: global id gm1, client id gcli1, plus an ambiguous client id. */
+  function setupGroup() {
+    const t = setup();
+    t.store.insertPortal({ thread_type: 'group', thread_id: 'g1', room_id: '!g:x', name: null });
+    t.store.recordMessage('gm1', '!g:x', '$gmsg1', 'inbound', null, 'gcli1', 'u2');
+    t.store.recordMessage('gm2', '!g:x', '$gmsg2', 'inbound', null, 'dupcli', 'u2');
+    t.store.recordMessage('gm3', '!g:x', '$gmsg3', 'inbound', null, 'dupcli', 'u2');
+    return t;
+  }
+  const own = (over: Partial<ZaloReactionEvent>) =>
+    zaloReaction({
+      threadId: 'g1',
+      threadType: 'group',
+      isSelf: true,
+      senderId: 'me',
+      targetMsgId: undefined,
+      ...over,
+    });
+
+  async function logged(run: () => Promise<void>): Promise<string[]> {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    await run();
+    const lines = log.mock.calls.map((c) => String(c[0])).filter((line) => line.startsWith('[reaction]'));
+    log.mockRestore();
+    return lines;
+  }
+
+  it("posts the owner's group reaction as the owner when only the client msg id is known", async () => {
+    const t = setupGroup();
+    const lines = await logged(() => t.presence.handleReaction(own({ targetCliMsgId: 'gcli1' })));
+    expect(lines).toEqual(['[reaction] in group=1 self=1 own=1 icon=known outcome=posted via=cli']);
+    expect(t.ownerSend).toHaveBeenCalledWith('!g:x', 'm.reaction', {
+      'm.relates_to': { rel_type: 'm.annotation', event_id: '$gmsg1', key: '❤️' },
+      [SELF_BRIDGE_MARKER]: true,
+    });
+    // recorded under the real msg id, so later lookups by it match
+    expect(t.store.getReactions('gm1', 'me')).toHaveLength(1);
+  });
+
+  it('falls back to the client msg id when the global id is not a bridged message', async () => {
+    const t = setupGroup();
+    const lines = await logged(() =>
+      t.presence.handleReaction(own({ targetMsgId: 'unknown', targetCliMsgId: 'gcli1' })),
+    );
+    expect(lines).toEqual(['[reaction] in group=1 self=1 own=1 icon=known outcome=posted via=cli']);
+  });
+
+  it('redacts the rows recorded under the real msg id when the removal carries only the client msg id', async () => {
+    const t = setupGroup();
+    await t.presence.handleReaction(own({ targetMsgId: 'gm1' })); // recorded by the global-id path
+    const lines = await logged(() => t.presence.handleReaction(own({ icon: '', targetCliMsgId: 'gcli1' })));
+    expect(lines).toEqual(['[reaction] in group=1 self=1 own=1 icon=remove outcome=removed via=cli']);
+    expect(t.ownerRedact).toHaveBeenCalledWith('!g:x', '$ownReaction', 'Reaction removed on Zalo');
+    expect(t.store.getReactions('gm1', 'me')).toHaveLength(0);
+  });
+
+  it('keys the removal echo guard by the real msg id', async () => {
+    const t = setupGroup();
+    await t.presence.handleReaction(own({ targetMsgId: 'gm1' }));
+    t.echo.expectReactionRemoval('g1', 'gm1');
+    const lines = await logged(() => t.presence.handleReaction(own({ icon: '', targetCliMsgId: 'gcli1' })));
+    expect(lines).toEqual(['[reaction] in group=1 self=1 own=1 icon=remove outcome=echo via=cli']);
+    expect(t.ownerRedact).not.toHaveBeenCalled();
+  });
+
+  it('drops a reaction whose client msg id matches several messages', async () => {
+    const t = setupGroup();
+    const lines = await logged(() => t.presence.handleReaction(own({ targetCliMsgId: 'dupcli' })));
+    expect(lines).toEqual(['[reaction] in group=1 self=1 own=1 icon=known outcome=no-target via=none']);
+    expect(t.ownerSend).not.toHaveBeenCalled();
+  });
+
+  it('drops a reaction with no usable target at all', async () => {
+    const t = setupGroup();
+    const lines = await logged(() => t.presence.handleReaction(own({})));
+    expect(lines).toEqual(['[reaction] in group=1 self=1 own=1 icon=known outcome=no-target via=none']);
+  });
+
+  it('keeps the global-id path first when both ids are present', async () => {
+    const t = setupGroup();
+    const lines = await logged(() => t.presence.handleReaction(own({ targetMsgId: 'gm1', targetCliMsgId: 'dupcli' })));
+    expect(lines).toEqual(['[reaction] in group=1 self=1 own=1 icon=known outcome=posted via=gmsg']);
+  });
+
+  it('does not double-post the echo of a Beeper reaction that arrives without a global msg id', async () => {
+    const t = setup();
+    await t.outbound.handle(matrixReaction('$beeperReaction', '❤️'));
+    const lines = await logged(() =>
+      t.presence.handleReaction(
+        zaloReaction({ isSelf: true, senderId: 'me', targetMsgId: undefined, targetCliMsgId: 'cli1' }),
+      ),
+    );
+    expect(lines).toEqual(['[reaction] in group=0 self=1 own=1 icon=known outcome=dup via=cli']);
+    expect(t.ownerSend).not.toHaveBeenCalled();
   });
 });
 

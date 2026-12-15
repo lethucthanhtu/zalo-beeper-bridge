@@ -154,21 +154,39 @@ export class PresenceHandler {
     const isOwn = event.isSelf || (ownId !== null && event.senderId === ownId);
     const senderId = isOwn ? ownId : event.senderId;
     // One line per reaction, no ids/names/icons: tells where an owner's reaction is lost
+    let via: 'gmsg' | 'cli' | 'none' = 'none';
     const outcome = (result: ReactionOutcome): void => {
       const icon = !event.icon ? 'remove' : isKnownZaloIcon(event.icon) ? 'known' : 'unknown';
       console.log(
         `[reaction] in group=${event.threadType === 'group' ? 1 : 0} self=${event.isSelf ? 1 : 0}` +
-          ` own=${isOwn ? 1 : 0} icon=${icon} outcome=${result}`,
+          ` own=${isOwn ? 1 : 0} icon=${icon} outcome=${result} via=${via}`,
       );
     };
     if (!senderId) return outcome('no-uid'); // own reaction while our uid is unknown — can't attribute it
-    const target = this.store.getEventByZaloMsgId(event.targetMsgId);
-    if (!target?.eventId) return outcome('no-target'); // reacted-to message not bridged
-    const existing = this.store.getReactions(event.targetMsgId, senderId);
+    // Target: the global msgId first; the phone app sends none ("0"), so then the client msgId
+    // within the portal (only when it names exactly one message)
+    let target: { eventId: string; roomId: string } | null = null;
+    let targetMsgId = '';
+    const byGlobalId = event.targetMsgId ? this.store.getEventByZaloMsgId(event.targetMsgId) : null;
+    if (event.targetMsgId && byGlobalId?.eventId) {
+      target = { eventId: byGlobalId.eventId, roomId: byGlobalId.roomId };
+      targetMsgId = event.targetMsgId;
+      via = 'gmsg';
+    } else if (event.targetCliMsgId) {
+      const portal = this.store.getPortalByThread(event.threadId);
+      const row = portal ? this.store.getMessageByCliMsgId(portal.room_id, event.targetCliMsgId) : null;
+      if (row?.event_id) {
+        target = { eventId: row.event_id, roomId: row.room_id };
+        targetMsgId = row.zalo_msg_id;
+        via = 'cli';
+      }
+    }
+    if (!target) return outcome('no-target'); // reacted-to message not bridged
+    const existing = this.store.getReactions(targetMsgId, senderId);
 
     if (!event.icon) {
       // Echo of a removal made in Beeper: the rows were already dropped there
-      if (isOwn && this.owner.echo.consumeReactionRemoval(event.threadId, event.targetMsgId)) return outcome('echo');
+      if (isOwn && this.owner.echo.consumeReactionRemoval(event.threadId, targetMsgId)) return outcome('echo');
       const intent = isOwn ? this.owner.ownerIntent() : this.puppets.intentFor(senderId);
       for (const row of existing) {
         this.store.deleteReaction(row.event_id); // first: the redaction echoes to OutboundHandler
@@ -201,7 +219,7 @@ export class PresenceHandler {
     this.store.recordReaction({
       event_id: eventId,
       room_id: target.roomId,
-      target_msg_id: event.targetMsgId,
+      target_msg_id: targetMsgId,
       sender_id: senderId,
       zalo_icon: event.icon,
     });

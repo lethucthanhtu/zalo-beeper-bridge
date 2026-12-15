@@ -374,8 +374,15 @@ export class ZaloClient extends EventEmitter<ZaloClientEvents> {
       });
     });
     this.api.listener.on('reaction', (reaction) => {
-      const targetMsgId = reaction?.data?.content?.rMsg?.[0]?.gMsgID;
-      if (!targetMsgId || !reaction.data.uidFrom) {
+      // The phone app sends gMsgID "0" (zca-js#360): treat "0"/0/empty as absent and keep cMsgID as the fallback key
+      const target = reaction?.data?.content?.rMsg?.[0];
+      const realId = (id: unknown): string | undefined => {
+        const text = id === undefined || id === null ? '' : String(id);
+        return text && text !== '0' ? text : undefined;
+      };
+      const targetMsgId = realId(target?.gMsgID);
+      const targetCliMsgId = realId(target?.cMsgID);
+      if ((!targetMsgId && !targetCliMsgId) || !reaction.data.uidFrom) {
         // Diagnostic: a reaction dropped before the bridge sees it (flags only, never ids)
         console.log(
           `[reaction] in dropped=no-target-id group=${reaction?.isGroup ? 1 : 0} self=${reaction?.isSelf ? 1 : 0}`,
@@ -388,7 +395,8 @@ export class ZaloClient extends EventEmitter<ZaloClientEvents> {
         senderId: String(reaction.data.uidFrom),
         senderName: reaction.data.dName || undefined,
         isSelf: reaction.isSelf === true,
-        targetMsgId: String(targetMsgId),
+        targetMsgId,
+        targetCliMsgId,
         icon: reaction.data.content.rIcon ?? '',
       });
     });

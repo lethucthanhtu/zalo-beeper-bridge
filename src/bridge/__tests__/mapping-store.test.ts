@@ -101,6 +101,21 @@ describe('MappingStore', () => {
     expect(store.hasMessage('m2')).toBe(false);
   });
 
+  it('resolves a client msg id to its single row in a room, and to null when it is ambiguous or elsewhere', () => {
+    store.recordMessage('mU', '!r:x', '$evU', 'inbound', null, 'cliU');
+    store.recordMessage('mD1', '!r:x', '$evD1', 'inbound', null, 'cliD');
+    store.recordMessage('mD2', '!r:x', '$evD2', 'inbound', null, 'cliD');
+    store.recordMessage('mO', '!other:x', '$evO', 'inbound', null, 'cliO');
+    expect(store.getMessageByCliMsgId('!r:x', 'cliU')).toEqual({
+      zalo_msg_id: 'mU',
+      event_id: '$evU',
+      room_id: '!r:x',
+    });
+    expect(store.getMessageByCliMsgId('!r:x', 'cliD')).toBeNull(); // two rows share it
+    expect(store.getMessageByCliMsgId('!r:x', 'cliO')).toBeNull(); // only in another room
+    expect(store.getMessageByCliMsgId('!r:x', 'nope')).toBeNull();
+  });
+
   it('backfills event_id and cli_msg_id across the outbound/echo race (either order)', () => {
     // echo first (cli only), then outbound (event only)
     store.recordMessage('mA', '!r:x', null, 'outbound', null, 'cliA');

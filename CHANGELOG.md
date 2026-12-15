@@ -13,7 +13,7 @@ This repository is a fork of
 ### Added
 
 - Reaction diagnostic log. Every reaction Zalo sends writes one
-  `[reaction] in group=… self=… own=… icon=… outcome=…` line (and `[reaction] in dropped=no-target-id`
+  `[reaction] in group=… self=… own=… icon=… outcome=… via=…` line (and `[reaction] in dropped=no-target-id`
   when the event has no target or sender id), flags only, never ids, names or the icon. This is to
   find where the owner's own phone reactions are lost in groups.
 - Incoming-call notice. While a Zalo call rings, the caller's ghost posts "📞 Cuộc gọi đến…"
@@ -155,6 +155,10 @@ voice|video`), the same as mautrix-meta does since November 2026; the body ("Cu�
 
 ### Fixed
 
+- Reactions you set in the Zalo mobile app did not reach Beeper. The phone app sends the
+  reacted-to message id as "0" (zca-js#360), so the bridge found no message. It now falls
+  back to the client message id within the chat and uses it only when it names exactly one
+  message; removals and Beeper echoes keep matching the reactions already shown.
 - Renaming a Zalo group did not rename its Beeper room: the name was set only when the room
   was created. A group `update` / `update_setting` event that carries a new name now sets
   `m.room.name` and refreshes the bridge-info name, without any extra Zalo request. An event

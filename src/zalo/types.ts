@@ -76,8 +76,10 @@ export type ZaloReactionEvent = {
   senderName?: string;
   /** true when the reaction is the account's own (echoed back by selfListen) */
   isSelf: boolean;
-  /** the message being reacted to */
-  targetMsgId: string;
+  /** global id of the message being reacted to; absent when Zalo sends none (the phone app sends "0") */
+  targetMsgId?: string;
+  /** client id of the same message; the fallback key when `targetMsgId` is absent. At least one is set. */
+  targetCliMsgId?: string;
   /** Zalo reaction icon code ("/-heart", ":>", ... ; "" = removed) */
   icon: string;
 };
