@@ -61,9 +61,13 @@ export class InboundRetryQueue {
   private async run(entry: PendingRetry): Promise<void> {
     const { msgId } = entry;
     entry.attempts++;
-    const outcome = await this.deps
-      .retry(msgId)
-      .catch((err: unknown): RetryOutcome => ({ status: 'failed', error: errorMessage(err) }));
+    let outcome: RetryOutcome;
+    try {
+      outcome = await this.deps.retry(msgId);
+    } catch (err) {
+      // Also a synchronous throw: it would reject the chain and stop every later retry
+      outcome = { status: 'failed', error: errorMessage(err) };
+    }
     if (outcome.status !== 'failed') {
       this.pending.delete(msgId);
       if (outcome.status === 'posted') console.log(`[bridge] retry of ${msgId} (attempt ${entry.attempts}) posted it`);

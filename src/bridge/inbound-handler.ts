@@ -164,11 +164,11 @@ export class InboundHandler {
    * time and its transaction ids; the stored copy is deleted once it is posted.
    *
    * @param msgId - Zalo message id of a message stored by a failed `handle`.
-   * @returns The outcome; never rejects.
+   * @returns The outcome; rejects only when the stored copy cannot be read.
    */
-  retryFailed(msgId: string): Promise<RetryOutcome> {
+  async retryFailed(msgId: string): Promise<RetryOutcome> {
     const threadId = this.deps.store.getInboundFailure(msgId)?.msg.threadId;
-    if (threadId === undefined) return Promise.resolve({ status: 'closed' });
+    if (threadId === undefined) return { status: 'closed' };
     return new Promise((resolve) => {
       this.enqueue(threadId, `retry ${msgId}`, async () => {
         try {

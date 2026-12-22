@@ -127,7 +127,7 @@ Index `zalo_file_mxc_idx (mxc)`. Xoá các dòng này là an toàn: lần gửi 
 
 ### `inbound_failure`
 
-Các tin nhắn Zalo không chuyển được sang Beeper (v12), ví dụ vì không kết nối được Beeper. Bridge thử lại từng tin và xoá dòng này khi tin đã được đăng, khi tin bị thu hồi hoặc bị xoá trên Zalo, hoặc sau 7 ngày vẫn lỗi.
+Các tin nhắn Zalo không chuyển được sang Beeper (v12), ví dụ vì không kết nối được Beeper. Bridge thử lại từng tin và xoá dòng này khi tin đã được đăng, khi tin bị thu hồi hoặc bị xoá trên Zalo, khi portal của tin bị bỏ, hoặc sau 7 ngày vẫn lỗi. Nếu Beeper đã nhận tin nhưng phản hồi bị mất, lần thử lại sau đó khá lâu có thể đăng tin hai lần: chưa rõ Beeper nhớ mã giao dịch trong bao lâu.
 
 | Cột           | Kiểu    | Ghi chú                                                             |
 | ------------- | ------- | ------------------------------------------------------------------- |

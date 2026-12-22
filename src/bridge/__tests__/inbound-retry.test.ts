@@ -148,6 +148,30 @@ describe('InboundHandler retry of failed messages', () => {
     expect(store.getInboundFailure('m1')).toBeNull();
   });
 
+  it('repeats the transaction id and send time when only the response of a send was lost', async () => {
+    const { handler, intent } = setup();
+    const requests: { path: string; qs: unknown }[] = [];
+    const client: TimestampedClient = {
+      sendRawEvent: async () => '$plain',
+      doRequest: async (_method, path, qs) => {
+        requests.push({ path, qs });
+        if (requests.length === 1) throw new Error('ETIMEDOUT');
+        return { event_id: '$ev' };
+      },
+    };
+    installOriginTimestamp(client);
+    intent.sendMessage = async (room, content) => ({
+      event_id: await client.sendRawEvent(room, 'm.room.message', content),
+    });
+    handler.handle(text());
+    await settle();
+    expect(await handler.retryFailed('m1')).toEqual({ status: 'posted' });
+    expect(requests).toHaveLength(2);
+    expect(requests[0]!.path).toContain('/zalo-m1-0');
+    expect(requests[1]).toEqual(requests[0]);
+    expect(requests[1]!.qs).toEqual({ ts: 1 });
+  });
+
   it('sends a media failure notice under its own transaction id', async () => {
     const { handler, intent } = setup();
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('', { status: 503 }));

@@ -127,7 +127,7 @@ Index `zalo_file_mxc_idx (mxc)`. Deleting the rows is safe: the next send of the
 
 ### `inbound_failure`
 
-Zalo messages that could not be bridged (v12), for example because Beeper was unreachable. The bridge retries each one and deletes the row when the message is posted, when it is recalled or deleted on Zalo, or after 7 days of failures.
+Zalo messages that could not be bridged (v12), for example because Beeper was unreachable. The bridge retries each one and deletes the row when the message is posted, when it is recalled or deleted on Zalo, when its portal is dropped, or after 7 days of failures. If Beeper received a message but its reply was lost, a much later retry can post it twice: how long Beeper remembers a transaction id is not known.
 
 | Column        | Type    | Notes                                                                     |
 | ------------- | ------- | ------------------------------------------------------------------------- |

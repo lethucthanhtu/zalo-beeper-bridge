@@ -725,6 +725,7 @@ export class MappingStore {
       this.db.prepare('DELETE FROM reaction WHERE room_id = ?').run(portal.room_id);
       this.db.prepare('DELETE FROM poll WHERE room_id = ?').run(portal.room_id);
       this.db.prepare('DELETE FROM media_failure WHERE room_id = ?').run(portal.room_id);
+      this.db.prepare('DELETE FROM inbound_failure WHERE thread_id = ?').run(threadId);
       this.db.prepare('DELETE FROM portal WHERE thread_id = ?').run(threadId);
     })();
   }

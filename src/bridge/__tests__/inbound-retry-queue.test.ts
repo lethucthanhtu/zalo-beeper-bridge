@@ -73,6 +73,19 @@ describe('InboundRetryQueue', () => {
     expect(timers).toHaveLength(1);
   });
 
+  it('keeps retrying the other messages when a retry throws before returning a promise', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { queue, retry, timers, fire } = setup([]);
+    retry.mockImplementationOnce(() => {
+      throw new Error('unreadable row');
+    });
+    queue.schedule('bad', 0);
+    queue.schedule('good', 0);
+    await fire();
+    expect(retry.mock.calls).toEqual([['bad'], ['good']]);
+    expect(timers).toHaveLength(1); // only the bad one waits again
+  });
+
   it('runs one retry at a time', async () => {
     const { queue, retry, fire } = setup([]);
     let release: (outcome: RetryOutcome) => void = () => {};

@@ -5,16 +5,17 @@ Updated 2026-12-22 by the project manager.
 ## Live state (checked 2026-12-22)
 
 - The repo moved to `E:\lethu\LETU\infra\docker\zalo-beeper-bridge` on 2026-12-18. Rollback set: git tag `rollback/pre-move`, image tag `rollback-pre-move`, `/data/bridge.db.bak-pre-move`.
-- The container is healthy, up since 2026-12-18 22:32 (+07) with 0 restarts. It runs the group rename and reaction fixes below, built 2026-12-15 from `fix/zalo-reaction-sync`. That branch is not merged or pushed; `main` is still `b379fd1`.
+- The container was recreated 2026-12-22 21:01:56 (+07) from the same image (built 2026-12-15 from `fix/zalo-reaction-sync`), with only `NODE_OPTIONS` (20 s connect limit) added through `E:\Applications\zalo-beeper-bridge-recovery\compose.connect-timeout.yaml`. A plain `podman compose up` from `main` or `fix/zalo-reaction-sync` drops that setting. DB backup: `/data/bridge.db.bak-pre-connect-timeout`.
+- Neither `fix/zalo-reaction-sync` nor `fix/inbound-retry` is merged or pushed; `main` is still `b379fd1`.
 - `Error registering user: User ID is in use` in the Appservice log is benign: an existing ghost is registered again on first use after a start, then treated as registered.
 
-## Open bug: inbound messages lost when the Matrix send fails
+## Fixed on a branch, not deployed: inbound messages lost when the Matrix send fails
 
-- Seen: 2026-12-20 13:07 to 2026-12-22 20:02, 21 inbound messages logged `[bridge] inbound <id> failed` (18 `Failed to join room`, 3 connect timeouts). 2 are in the DB, 19 are not. Not checked in Beeper itself.
-- Cause (from the code): `enqueue` in `src/bridge/inbound-handler.ts` only logs the error. There is no retry and no failure record. `catchUp` in `src/bridge/sync-manager.ts` starts from the newest bridged message, so it skips an older failed one.
-- Likely trigger, not proven: connect timeouts to `matrix.beeper.com` in bursts from 2026-12-19 to 2026-12-22. matrix-appservice-bridge hides the real cause of a failed join.
-- Same period: 6 group reactions and 1 group rename failed with `Failed to join room`. The rename may leave one room name stale until the next start's backfill.
-- No fix started.
+- Outage 2026-12-22 (owner report): no messages arrived until 21:02:31. New TCP connections took 3-9 s; Node gives up on each address after 250 ms, so sends failed with `Failed to join room`. Cloudflare WARP is the likely cause of the slowness, not proven.
+- Lost: at least 28 messages still missing at 21:05 on 2026-12-22; failures from about 20:02 to 20:42 were never listed. Ids are in `E:\Applications\zalo-beeper-bridge-recovery\`. The fix below does not recover them.
+- Fix: branch `fix/inbound-retry` (on `fix/zalo-reaction-sync`). Failed messages are stored (`inbound_failure`, schema v12) and retried after 10 s, 1, 5, 15 min, then hourly for 7 days, also after a restart. `compose.yaml` sets the 20 s connect limit.
+- Reviews: security-developer (no exploitable flaw) and quality-control (one blocking defect: a retry that threw synchronously stopped all later retries; fixed).
+- Known limits: failed reactions, pins and polls are not retried; failed redactions are only logged; a late retry can duplicate a message whose response was lost; after a rollback to v11 the leftover `inbound_failure` rows must be dropped by hand.
 
 ## Live, not merged: group rename sync (owner report 2026-12-15)
 
@@ -41,4 +42,6 @@ Waiting for the owner:
 
 - OK to push `fix/zalo-reaction-sync` (contains `fix/group-rename`) and merge it into `main` on the fork, never upstream. Then remove the worktree and both local branches.
 - React to a group message from the Zalo phone, then check for `via=cli` in the `[reaction] in` log lines.
-- Decide on the fix for lost inbound messages, and whether to recover the 19.
+- OK to deploy `fix/inbound-retry` (contains `fix/zalo-reaction-sync`), after a rollback set.
+- WARP: off and on again, off, or as is.
+- Whether to recover the lost messages.

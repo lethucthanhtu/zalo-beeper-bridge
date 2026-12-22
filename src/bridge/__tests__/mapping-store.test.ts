@@ -401,6 +401,14 @@ describe('MappingStore inbound failures (schema v12)', () => {
     expect(store.listInboundFailures()).toEqual([{ zaloMsgId: 'late', ts: 2000 }]);
   });
 
+  it('is dropped with the portal of its thread only', () => {
+    store.insertPortal({ thread_id: 't1', thread_type: 'user', room_id: '!retry:x', name: null });
+    store.recordInboundFailure({ ...message('gone'), threadId: 't1' }, 'e', 1000);
+    store.recordInboundFailure({ ...message('kept'), threadId: 't2' }, 'e', 1000);
+    store.deletePortal('t1');
+    expect(store.listInboundFailures()).toEqual([{ zaloMsgId: 'kept', ts: 1000 }]);
+  });
+
   it('is added to a schema-v11 database that has none', () => {
     store.close();
     const legacy = new Database(dbPath);
