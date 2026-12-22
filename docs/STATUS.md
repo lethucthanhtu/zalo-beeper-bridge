@@ -5,19 +5,18 @@ Updated 2026-12-22 by the project manager.
 ## Live state (checked 2026-12-22)
 
 - The repo moved to `E:\lethu\LETU\infra\docker\zalo-beeper-bridge` on 2026-12-18. Rollback set: git tag `rollback/pre-move`, image tag `rollback-pre-move`, `/data/bridge.db.bak-pre-move`.
-- The container was recreated 2026-12-22 21:01:56 (+07) from the same image (built 2026-12-15 from `fix/zalo-reaction-sync`), with only `NODE_OPTIONS` (20 s connect limit) added through `E:\Applications\zalo-beeper-bridge-recovery\compose.connect-timeout.yaml`. A plain `podman compose up` from `main` or `fix/zalo-reaction-sync` drops that setting. DB backup: `/data/bridge.db.bak-pre-connect-timeout`.
-- Neither `fix/zalo-reaction-sync` nor `fix/inbound-retry` is merged or pushed; `main` is still `b379fd1`.
+- `fix/inbound-retry` (contains `fix/zalo-reaction-sync` and `fix/group-rename`) was deployed 2026-12-22 22:16 (+07): image `46062a413d3d`, schema v12, 20 s connect limit from `compose.yaml`. Rollback set: git tag `rollback/pre-inbound-retry`, image tag `rollback-pre-inbound-retry`, `/data/bridge.db.bak-pre-inbound-retry`.
 - `Error registering user: User ID is in use` in the Appservice log is benign: an existing ghost is registered again on first use after a start, then treated as registered.
 
-## Fixed on a branch, not deployed: inbound messages lost when the Matrix send fails
+## Live: retry of inbound messages whose Matrix send failed
 
 - Outage 2026-12-22 (owner report): no messages arrived until 21:02:31. New TCP connections took 3-9 s; Node gives up on each address after 250 ms, so sends failed with `Failed to join room`. Cloudflare WARP is the likely cause of the slowness, not proven.
-- Lost: at least 28 messages still missing at 21:05 on 2026-12-22; failures from about 20:02 to 20:42 were never listed. Ids are in `E:\Applications\zalo-beeper-bridge-recovery\`. The fix below does not recover them.
+- Lost: 29 known messages (28 group messages, 1 call record; 2026-12-20 13:06 to 2026-12-22 20:45). The fix does not recover them. A read-only check on 2026-12-22 showed Zalo still returns all 29; its window is about one week, so the oldest may expire from about 2026-12-27. Ids: `recoverable-ids-2026-12-22.txt` in `E:\Applications\zalo-beeper-bridge-recovery\`.
 - Fix: branch `fix/inbound-retry` (on `fix/zalo-reaction-sync`). Failed messages are stored (`inbound_failure`, schema v12) and retried after 10 s, 1, 5, 15 min, then hourly for 7 days, also after a restart. `compose.yaml` sets the 20 s connect limit.
 - Reviews: security-developer (no exploitable flaw) and quality-control (one blocking defect: a retry that threw synchronously stopped all later retries; fixed).
 - Known limits: failed reactions, pins and polls are not retried; failed redactions are only logged; a late retry can duplicate a message whose response was lost; after a rollback to v11 the leftover `inbound_failure` rows must be dropped by hand.
 
-## Live, not merged: group rename sync (owner report 2026-12-15)
+## Live: group rename sync (owner report 2026-12-15)
 
 - Bug: renaming a Zalo group did not update the Beeper room name.
 - Cause: `group_event` of type `update` / `update_setting` (new name in `data.groupName`) was dropped; the room name was set only at creation.
@@ -26,7 +25,7 @@ Updated 2026-12-22 by the project manager.
 - Start-up backfill (same branch): `src/bridge/group-name-backfill.ts`. Once per process, after the first catch-up, one `getGroupInfo` call per 20 group portals (3 s apart; 51 groups = 3 calls) and `renameGroupPortal` for each differing name. Logs `[sync] group names: checked=N renamed=N failed=N`.
 - Known low-risk gap: no per-thread lock, so two back-to-back events may send `m.room.name` twice; it self-corrects.
 
-## Live, not merged: Zalo reaction sync (owner report 2026-12-15)
+## Live: Zalo reaction sync (owner report 2026-12-15)
 
 - Bug: reactions set in the Zalo app did not reach Beeper.
 - Cause: zca-js issue #360. Reactions from the Zalo mobile app arrive with `gMsgID` 0, so the bridge found no target and dropped them silently. DB: 0 own group reactions bridged since 2026-12-01.
@@ -40,8 +39,7 @@ Updated 2026-12-22 by the project manager.
 
 Waiting for the owner:
 
-- OK to push `fix/zalo-reaction-sync` (contains `fix/group-rename`) and merge it into `main` on the fork, never upstream. Then remove the worktree and both local branches.
 - React to a group message from the Zalo phone, then check for `via=cli` in the `[reaction] in` log lines.
-- OK to deploy `fix/inbound-retry` (contains `fix/zalo-reaction-sync`), after a rollback set.
-- WARP: off and on again, off, or as is.
-- Whether to recover the lost messages.
+- zb-5: post the 29 recoverable messages to Beeper, or leave them.
+
+Decided 2026-12-22: Cloudflare WARP stays as it is; the bridge relies on the 20 s connect limit.
