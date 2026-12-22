@@ -63,4 +63,43 @@ describe('installOriginTimestamp', () => {
     restore();
     expect(proto.sendRawEvent).toBe(original);
   });
+
+  it('reuses the transaction id of a failed send, so a retry cannot post twice', async () => {
+    const { proto, doRequest } = makeProto();
+    const restore = installOriginTimestamp(proto);
+    doRequest.mockRejectedValueOnce(new Error('ETIMEDOUT'));
+    const send = () => withOriginTimestamp(1000, () => proto.sendRawEvent('!r:x', 'm.room.message', {}), 'm1');
+    await expect(send()).rejects.toThrow('ETIMEDOUT');
+    await send();
+    restore();
+    const paths = doRequest.mock.calls.map((call) => call[1]);
+    expect(paths[0]).toContain('/zalo-m1-0');
+    expect(paths[1]).toBe(paths[0]);
+  });
+
+  it('gives each successful send of one message its own transaction id', async () => {
+    const { proto, doRequest } = makeProto();
+    const restore = installOriginTimestamp(proto);
+    await withOriginTimestamp(
+      1000,
+      async () => {
+        await proto.sendRawEvent('!r:x', 'm.room.message', {});
+        await proto.sendRawEvent('!r:x', 'm.room.message', {});
+      },
+      'm1',
+    );
+    restore();
+    const paths = doRequest.mock.calls.map((call) => String(call[1]));
+    expect(paths[0]).toMatch(/zalo-m1-0$/);
+    expect(paths[1]).toMatch(/zalo-m1-1$/);
+  });
+
+  it('keeps the stable transaction id but sends no ts when the timestamp is unusable', async () => {
+    const { proto, doRequest } = makeProto();
+    const restore = installOriginTimestamp(proto);
+    await withOriginTimestamp(Number.NaN, () => proto.sendRawEvent('!r:x', 'm.room.message', {}), 'm1');
+    restore();
+    expect(doRequest.mock.calls[0]![1]).toContain('/zalo-m1-0');
+    expect(doRequest.mock.calls[0]![2]).toBeNull();
+  });
 });

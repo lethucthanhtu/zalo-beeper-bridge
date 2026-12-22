@@ -155,6 +155,13 @@ voice|video`), the same as mautrix-meta does since November 2026; the body ("Cuá
 
 ### Fixed
 
+- A Zalo message that could not be posted to Beeper (for example while Beeper was
+  unreachable) was lost: nothing tried it again. It is now stored in the database (new table
+  `inbound_failure`, schema v12) and retried after 10 s, 1, 5 and 15 minutes, then hourly for
+  7 days, also across restarts, and keeps its original send time. The stored copy is deleted
+  once the message is posted, or recalled or deleted on Zalo.
+- On a slow link or VPN every connection failed with `ETIMEDOUT`, because Node gives each
+  address only 250 ms to connect. `compose.yaml` now raises that to 20 s with `NODE_OPTIONS`.
 - Reactions you set in the Zalo mobile app did not reach Beeper. The phone app sends the
   reacted-to message id as "0" (zca-js#360), so the bridge found no message. It now falls
   back to the client message id within the chat and uses it only when it names exactly one

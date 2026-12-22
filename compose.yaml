@@ -15,6 +15,9 @@ services:
       BRIDGE_SLOW_MS: ${BRIDGE_SLOW_MS:-1500}
       # 1 = log every Zalo websocket frame header (cmd/size only) for diagnosis
       ZALO_WS_TRACE: ${ZALO_WS_TRACE:-0}
+      # Node gives each address 250 ms to connect by default; behind a slow link or VPN (seen:
+      # 3-9 s) every request then fails with ETIMEDOUT
+      NODE_OPTIONS: --network-family-autoselection-attempt-timeout=20000
     volumes:
       # config.yaml, registration.yaml, optional bbctl-config.json (append ,Z on SELinux hosts)
       - ./container-config:/config:ro

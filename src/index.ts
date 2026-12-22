@@ -6,6 +6,7 @@ import { Logger } from 'matrix-appservice-bridge';
 import { loadConfig } from './config.ts';
 import { EchoSuppressor } from './bridge/echo-suppressor.ts';
 import { InboundHandler } from './bridge/inbound-handler.ts';
+import { InboundRetryQueue } from './bridge/inbound-retry-queue.ts';
 import { MediaRepairQueue } from './bridge/media-repair.ts';
 import { MappingStore } from './bridge/mapping-store.ts';
 import { ownerIntent } from './bridge/owner-intent.ts';
@@ -144,9 +145,16 @@ const inbound = new InboundHandler({
   getPollDetail: (pollId) => zalo.getPollDetail(pollId),
   // Zalo sends a system bubble next to a pin event, in either order: wait this long for the pair
   pinBubbleHoldMs: 1500,
-  // mediaRepair is declared just below; a failure can only happen once messages flow
+  // mediaRepair and inboundRetry are declared just below; a failure can only happen once messages flow
   onMediaFailure: (msg) => mediaRepair.schedule(msg),
+  onInboundFailure: (msgId, ts) => inboundRetry.schedule(msgId, ts),
 });
+// Messages that could not be bridged at all are stored and retried in the background
+const inboundRetry = new InboundRetryQueue({
+  retry: (msgId) => inbound.retryFailed(msgId),
+  giveUp: (msgId) => store.deleteInboundFailure(msgId),
+});
+let inboundRetryResumed = false;
 // Media that failed to bridge is retried in the background (stored links, then fresh ones)
 const mediaRepair = new MediaRepairQueue({
   repair: (msg) => inbound.repairMedia(msg),
@@ -237,6 +245,17 @@ zalo.on('connected', () => {
     }
   }
   void portals.repairDmGhostNames().catch((err: unknown) => console.warn('DM name repair failed:', err));
+  if (!inboundRetryResumed) {
+    inboundRetryResumed = true;
+    try {
+      const failed = store.listInboundFailures();
+      for (const { zaloMsgId, ts } of failed) inboundRetry.schedule(zaloMsgId, ts);
+      if (failed.length)
+        console.log(`[bridge] ${failed.length} messages that failed before the restart queued for retry`);
+    } catch (err) {
+      console.warn('[bridge] could not queue the stored failed messages:', errorMessage(err));
+    }
+  }
   if (!mediaRepairResumed) {
     mediaRepairResumed = true;
     try {

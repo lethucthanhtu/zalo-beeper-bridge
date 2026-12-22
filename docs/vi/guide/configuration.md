@@ -107,14 +107,15 @@ Các dòng log của chính bridge (`[zalo]`, `[bridge]`, `[sync]`, …) luôn �
 
 ## Biến môi trường
 
-| Biến                  | Dùng bởi             | Mô tả                                                                                                                                         |
-| --------------------- | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `MATRIX_ACCESS_TOKEN` | container            | Access token Beeper cho `bbctl proxy`, thay cho việc mount `bbctl-config.json`. Chỉ được dùng khi chưa có cấu hình bbctl.                     |
-| `ZALO_WS_TRACE`       | bridge               | Đặt `1` để log phần header của mọi frame websocket Zalo (chỉ lệnh và kích thước, không bao giờ log nội dung). Dùng để chẩn đoán các frame lạ. |
-| `TZ`                  | container            | Múi giờ của container. `compose.yaml` mặc định là `Asia/Ho_Chi_Minh`.                                                                         |
-| `BBCTL_CONFIG`        | container            | Nơi `bbctl` giữ thông tin đăng nhập bên trong container. Mặc định đặt sẵn là `/data/bbctl/config.json`.                                       |
-| `ZALO_CDP_URL`        | công cụ nhập lịch sử | Endpoint DevTools của Zalo PC. Mặc định là `http://127.0.0.1:9229`.                                                                           |
-| `ZALO_APP`            | `import.sh`          | Đường dẫn tới `Zalo.app` trên macOS khi nó không nằm trong `/Applications`.                                                                   |
+| Biến                  | Dùng bởi             | Mô tả                                                                                                                                                          |
+| --------------------- | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MATRIX_ACCESS_TOKEN` | container            | Access token Beeper cho `bbctl proxy`, thay cho việc mount `bbctl-config.json`. Chỉ được dùng khi chưa có cấu hình bbctl.                                      |
+| `ZALO_WS_TRACE`       | bridge               | Đặt `1` để log phần header của mọi frame websocket Zalo (chỉ lệnh và kích thước, không bao giờ log nội dung). Dùng để chẩn đoán các frame lạ.                  |
+| `NODE_OPTIONS`        | container            | Đặt trong `compose.yaml` để Node chờ mỗi địa chỉ kết nối tối đa 20 giây thay vì 250 ms. Nếu thiếu, đường truyền hoặc VPN chậm làm mọi request lỗi `ETIMEDOUT`. |
+| `TZ`                  | container            | Múi giờ của container. `compose.yaml` mặc định là `Asia/Ho_Chi_Minh`.                                                                                          |
+| `BBCTL_CONFIG`        | container            | Nơi `bbctl` giữ thông tin đăng nhập bên trong container. Mặc định đặt sẵn là `/data/bbctl/config.json`.                                                        |
+| `ZALO_CDP_URL`        | công cụ nhập lịch sử | Endpoint DevTools của Zalo PC. Mặc định là `http://127.0.0.1:9229`.                                                                                            |
+| `ZALO_APP`            | `import.sh`          | Đường dẫn tới `Zalo.app` trên macOS khi nó không nằm trong `/Applications`.                                                                                    |
 
 ## Các file bridge tạo ra
 

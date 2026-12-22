@@ -125,9 +125,21 @@ Reusable uploads of Zalo files, today the sticker images (v11). It has the shape
 
 Index `zalo_file_mxc_idx (mxc)`. Deleting the rows is safe: the next send of the sticker uploads it again.
 
+### `inbound_failure`
+
+Zalo messages that could not be bridged (v12), for example because Beeper was unreachable. The bridge retries each one and deletes the row when the message is posted, when it is recalled or deleted on Zalo, or after 7 days of failures.
+
+| Column        | Type    | Notes                                                                     |
+| ------------- | ------- | ------------------------------------------------------------------------- |
+| `zalo_msg_id` | TEXT PK | Zalo message id                                                           |
+| `thread_id`   | TEXT    | Zalo thread id                                                            |
+| `msg_json`    | TEXT    | The whole message as JSON. Private: it holds the text and the media links |
+| `error`       | TEXT    | Why the first attempt failed                                              |
+| `ts`          | INTEGER | Time of the first failure (ms)                                            |
+
 ## Migrations
 
-The schema version is stored in `PRAGMA user_version`. The current version is **11**.
+The schema version is stored in `PRAGMA user_version`. The current version is **12**.
 
 | Version | Change                                                            |
 | ------- | ----------------------------------------------------------------- |
@@ -142,6 +154,7 @@ The schema version is stored in `PRAGMA user_version`. The current version is **
 | 9       | `poll` table and index                                            |
 | 10      | `media_failure` table and index                                   |
 | 11      | `zalo_file` table and index                                       |
+| 12      | `inbound_failure` table                                           |
 
 Migrations run at start-up inside one `BEGIN IMMEDIATE` transaction that re-reads the version first. If the bridge and the importer open an old database at the same time, only one of them migrates, and a crash halfway leaves the database at the old version with no partial changes.
 

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import Database from 'better-sqlite3';
 import { MappingStore } from '../mapping-store.ts';
+import type { ZaloMessage } from '../../zalo/types.ts';
 
 let tempDir: string;
 let dbPath: string;
@@ -367,5 +368,45 @@ describe('MappingStore accounts (multi-account groundwork, schema v7)', () => {
     store.setPortalName('g1', 'New');
     expect(store.getPortalByThread('g1')?.name).toBe('New');
     expect(store.getPortalByThread('g2')?.name).toBe('Other');
+  });
+});
+
+describe('MappingStore inbound failures (schema v12)', () => {
+  const message = (msgId: string): ZaloMessage => ({
+    msgId,
+    threadId: 't1',
+    threadType: 'user',
+    senderId: 't1',
+    timestamp: 5,
+    isSelf: false,
+    content: { kind: 'text', text: 'hi' },
+  });
+
+  it('keeps the whole message and the time of its first failure', () => {
+    const first = store.recordInboundFailure(message('m1'), 'Failed to join room', 1000);
+    const second = store.recordInboundFailure(message('m1'), 'timeout', 2000);
+    expect([first, second]).toEqual([1000, 1000]);
+    expect(store.getInboundFailure('m1')).toEqual({ msg: message('m1'), error: 'timeout', ts: 1000 });
+  });
+
+  it('lists the oldest failure first and forgets a deleted one', () => {
+    store.recordInboundFailure(message('late'), 'e', 2000);
+    store.recordInboundFailure(message('early'), 'e', 1000);
+    expect(store.listInboundFailures()).toEqual([
+      { zaloMsgId: 'early', ts: 1000 },
+      { zaloMsgId: 'late', ts: 2000 },
+    ]);
+    store.deleteInboundFailure('early');
+    expect(store.getInboundFailure('early')).toBeNull();
+    expect(store.listInboundFailures()).toEqual([{ zaloMsgId: 'late', ts: 2000 }]);
+  });
+
+  it('is added to a schema-v11 database that has none', () => {
+    store.close();
+    const legacy = new Database(dbPath);
+    legacy.exec('DROP TABLE IF EXISTS inbound_failure; PRAGMA user_version = 11;');
+    legacy.close();
+    store = new MappingStore(dbPath);
+    expect(store.listInboundFailures()).toEqual([]);
   });
 });

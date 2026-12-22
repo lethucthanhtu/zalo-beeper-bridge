@@ -54,7 +54,15 @@ export type InboundHandlerDeps = {
   getPollDetail?: (pollId: number) => Promise<ZaloPoll | null>;
   /** called after a photo / media / sticker message was bridged only as a notice (e.g. to schedule a repair) */
   onMediaFailure?: (msg: ZaloMessage) => void;
+  /** called after a message could not be bridged and was stored for {@link InboundHandler.retryFailed} */
+  onInboundFailure?: (msgId: string, firstFailedTs: number) => void;
 };
+
+/**
+ * Result of one {@link InboundHandler.retryFailed}: `closed` means there is nothing left to
+ * retry (already bridged, recalled or given up).
+ */
+export type RetryOutcome = { status: 'posted' } | { status: 'closed' } | { status: 'failed'; error: string };
 
 /** Result of one media repair attempt (see InboundHandler.repairMedia). */
 export type RepairOutcome = { status: 'repaired' } | { status: 'closed' } | { status: 'failed'; error: string };
@@ -130,11 +138,58 @@ export class InboundHandler {
       timer.lap('queue');
       try {
         // Posted with the Zalo send time, not the time it is bridged (catch-up replays)
-        await withOriginTimestamp(msg.timestamp, () => this.process(msg, timer));
+        await withOriginTimestamp(msg.timestamp, () => this.process(msg, timer), msg.msgId);
+        this.deps.store.deleteInboundFailure(msg.msgId); // a replay delivered it before its retry
+      } catch (err) {
+        this.keepForRetry(msg, err);
+        throw err; // logged by the queue
       } finally {
         timer.finish();
       }
     });
+  }
+
+  /** Stores a message that could not be bridged, so it can be retried; never throws. */
+  private keepForRetry(msg: ZaloMessage, cause: unknown): void {
+    try {
+      const firstFailedTs = this.deps.store.recordInboundFailure(msg, errorMessage(cause), Date.now());
+      this.deps.onInboundFailure?.(msg.msgId, firstFailedTs);
+    } catch (err) {
+      console.error(`[bridge] could not store ${msg.msgId} for a retry:`, errorMessage(err));
+    }
+  }
+
+  /**
+   * Bridges a stored failed message again, in its thread's queue. It keeps its Zalo send
+   * time and its transaction ids; the stored copy is deleted once it is posted.
+   *
+   * @param msgId - Zalo message id of a message stored by a failed `handle`.
+   * @returns The outcome; never rejects.
+   */
+  retryFailed(msgId: string): Promise<RetryOutcome> {
+    const threadId = this.deps.store.getInboundFailure(msgId)?.msg.threadId;
+    if (threadId === undefined) return Promise.resolve({ status: 'closed' });
+    return new Promise((resolve) => {
+      this.enqueue(threadId, `retry ${msgId}`, async () => {
+        try {
+          resolve(await this.doRetry(msgId));
+        } catch (err) {
+          resolve({ status: 'failed', error: errorMessage(err) });
+        }
+      });
+    });
+  }
+
+  /** One retry, run in the thread's queue (the message may have been recalled or replayed meanwhile). */
+  private async doRetry(msgId: string): Promise<RetryOutcome> {
+    const { store } = this.deps;
+    const msg = store.getInboundFailure(msgId)?.msg;
+    if (!msg) return { status: 'closed' };
+    const alreadyBridged = store.hasMessage(msgId);
+    if (!alreadyBridged)
+      await withOriginTimestamp(msg.timestamp, () => this.process(msg, undefined, { isRetry: true }), msgId);
+    store.deleteInboundFailure(msgId);
+    return { status: alreadyBridged ? 'closed' : 'posted' };
   }
 
   /**
@@ -207,6 +262,7 @@ export class InboundHandler {
    * were never bridged are skipped; no portal is created for a deletion.
    */
   private async redactDeleted(msg: ZaloMessage, msgIds: string[]): Promise<void> {
+    for (const zaloMsgId of msgIds) this.deps.store.deleteInboundFailure(zaloMsgId); // never post it later
     const portal = this.deps.store.getPortalByThread(msg.threadId);
     if (!portal) return;
     const isRecall = msg.content.kind === 'recall';
@@ -239,9 +295,15 @@ export class InboundHandler {
    * phone messages — as the owner (tagged with SELF_BRIDGE_MARKER and added to
    * `bridgedEventIds`), then records the message mapping.
    * @param timer Phase stopwatch of this message (default: one that never logs).
+   * @param opts.isRetry The first attempt already ruled out an echo, so a guard armed since
+   *   then belongs to another message and is left alone.
    * @throws On portal/ghost provisioning or Matrix send failures (logged by `handle`).
    */
-  private async process(msg: ZaloMessage, timer = new PhaseTimer('untimed', { slowMs: Infinity })): Promise<void> {
+  private async process(
+    msg: ZaloMessage,
+    timer = new PhaseTimer('untimed', { slowMs: Infinity }),
+    { isRetry = false } = {},
+  ): Promise<void> {
     // Echo of our OWN Beeper-sent message (outbound already recorded its msgId first,
     // so hasMessage is true before the echo path below can run): backfill the quote
     // payload + cliMsgId the send response lacked, so replying to / recalling our own
@@ -257,7 +319,7 @@ export class InboundHandler {
     if (this.deps.store.hasMessage(msg.msgId)) return; // duplicate listener event
 
     // Our own send echoed back by selfListen → already visible in Beeper, don't repost
-    if (msg.isSelf && this.consumeEchoGuard(msg)) {
+    if (msg.isSelf && !isRetry && this.consumeEchoGuard(msg)) {
       this.recordOwnEcho(msg);
       return;
     }
@@ -354,11 +416,13 @@ export class InboundHandler {
           break;
         }
         mediaFailure = posted.failure;
-        const sent = await intent.sendMessage(portal.room_id, {
-          msgtype: 'm.notice',
-          body: mediaFailureNotice(msg, posted.failure.error),
-          ...extraContent,
-        });
+        const notice = { msgtype: 'm.notice', body: mediaFailureNotice(msg, posted.failure.error), ...extraContent };
+        // Its own transaction id: a retry may send the media itself instead of this notice
+        const sent = await withOriginTimestamp(
+          msg.timestamp,
+          () => intent.sendMessage(portal.room_id, notice),
+          `${msg.msgId}.notice`,
+        );
         eventId = sent.event_id;
         break;
       }

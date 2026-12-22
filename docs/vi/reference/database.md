@@ -125,9 +125,21 @@ Các bản tải lên dùng lại được của file Zalo, hiện là ảnh sti
 
 Index `zalo_file_mxc_idx (mxc)`. Xoá các dòng này là an toàn: lần gửi sticker tiếp theo sẽ tải nó lên lại.
 
+### `inbound_failure`
+
+Các tin nhắn Zalo không chuyển được sang Beeper (v12), ví dụ vì không kết nối được Beeper. Bridge thử lại từng tin và xoá dòng này khi tin đã được đăng, khi tin bị thu hồi hoặc bị xoá trên Zalo, hoặc sau 7 ngày vẫn lỗi.
+
+| Cột           | Kiểu    | Ghi chú                                                             |
+| ------------- | ------- | ------------------------------------------------------------------- |
+| `zalo_msg_id` | TEXT PK | Id tin nhắn Zalo                                                    |
+| `thread_id`   | TEXT    | Id cuộc trò chuyện Zalo                                             |
+| `msg_json`    | TEXT    | Toàn bộ tin nhắn dạng JSON. Riêng tư: có nội dung chữ và link media |
+| `error`       | TEXT    | Lý do lần thử đầu tiên thất bại                                     |
+| `ts`          | INTEGER | Thời điểm lỗi đầu tiên (ms)                                         |
+
 ## Migrations
 
-Phiên bản schema được lưu trong `PRAGMA user_version`. Phiên bản hiện tại là **11**.
+Phiên bản schema được lưu trong `PRAGMA user_version`. Phiên bản hiện tại là **12**.
 
 | Phiên bản | Thay đổi                                                         |
 | --------- | ---------------------------------------------------------------- |
@@ -142,6 +154,7 @@ Phiên bản schema được lưu trong `PRAGMA user_version`. Phiên bản hi�
 | 9         | bảng `poll` và index                                             |
 | 10        | bảng `media_failure` và index                                    |
 | 11        | bảng `zalo_file` và index                                        |
+| 12        | bảng `inbound_failure`                                           |
 
 Migration chạy khi khởi động bên trong một transaction `BEGIN IMMEDIATE` duy nhất, đọc lại phiên bản trước tiên. Nếu bridge và công cụ nhập mở một cơ sở dữ liệu cũ cùng lúc, chỉ một trong hai migrate, và một lần crash giữa chừng sẽ để cơ sở dữ liệu ở phiên bản cũ mà không có thay đổi dở dang nào.
 

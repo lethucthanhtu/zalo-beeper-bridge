@@ -2,7 +2,7 @@
 // better-sqlite3 sync API — single-user bridge volume makes async pooling YAGNI.
 import Database from 'better-sqlite3';
 import type { EncryptedFile } from '@vector-im/matrix-bot-sdk';
-import type { ZaloThreadType } from '../zalo/types.ts';
+import type { ZaloMessage, ZaloThreadType } from '../zalo/types.ts';
 import type { Uploaded } from './media-content.ts';
 
 /** One `portal` row: the Matrix room a Zalo thread (DM or group) is bridged into. */
@@ -84,7 +84,7 @@ type PollDbRow = {
 };
 
 /** Target `PRAGMA user_version`; bump it together with a new step in `migrate()`. */
-const SCHEMA_VERSION = 11;
+const SCHEMA_VERSION = 12;
 
 /**
  * Synchronous SQLite-backed store for everything the bridge must remember across
@@ -261,6 +261,18 @@ export class MappingStore {
             decryption_info TEXT
           );
           CREATE INDEX IF NOT EXISTS zalo_file_mxc_idx ON zalo_file(mxc);
+        `);
+        }
+        // v12: inbound Zalo messages that could not be bridged, kept until a retry posts them
+        if (current < 12) {
+          this.db.exec(`
+          CREATE TABLE IF NOT EXISTS inbound_failure (
+            zalo_msg_id TEXT PRIMARY KEY,
+            thread_id   TEXT NOT NULL,
+            msg_json    TEXT NOT NULL,
+            error       TEXT NOT NULL,
+            ts          INTEGER NOT NULL
+          );
         `);
         }
         this.db.pragma(`user_version = ${SCHEMA_VERSION}`);
@@ -653,6 +665,47 @@ export class MappingStore {
       this.db.prepare('UPDATE message SET event_id = ? WHERE zalo_msg_id = ?').run(newEventId, zaloMsgId);
       this.db.prepare('DELETE FROM media_failure WHERE zalo_msg_id = ?').run(zaloMsgId);
     })();
+  }
+
+  /**
+   * Keeps an inbound message that could not be bridged, so it can be retried. The row holds
+   * the whole message (private text, media links): delete it once it is posted or given up.
+   *
+   * @param msg - The message as received.
+   * @param error - Why it failed.
+   * @param ts - Time of this failure, unix ms.
+   * @returns Time of the message's first failure (kept when it fails again).
+   */
+  recordInboundFailure(msg: ZaloMessage, error: string, ts: number): number {
+    const row = this.db
+      .prepare(
+        `INSERT INTO inbound_failure (zalo_msg_id, thread_id, msg_json, error, ts) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(zalo_msg_id) DO UPDATE SET error = excluded.error
+         RETURNING ts`,
+      )
+      .get(msg.msgId, msg.threadId, JSON.stringify(msg), error.slice(0, 500), ts) as { ts: number };
+    return row.ts;
+  }
+
+  /** The stored copy of a message that could not be bridged, or null. */
+  getInboundFailure(zaloMsgId: string): { msg: ZaloMessage; error: string; ts: number } | null {
+    const row = this.db
+      .prepare('SELECT msg_json, error, ts FROM inbound_failure WHERE zalo_msg_id = ?')
+      .get(zaloMsgId) as { msg_json: string; error: string; ts: number } | undefined;
+    return row ? { msg: JSON.parse(row.msg_json) as ZaloMessage, error: row.error, ts: row.ts } : null;
+  }
+
+  /** Messages waiting for a retry (ids and first failure time only), oldest first. */
+  listInboundFailures(): { zaloMsgId: string; ts: number }[] {
+    return this.db.prepare('SELECT zalo_msg_id AS zaloMsgId, ts FROM inbound_failure ORDER BY ts').all() as {
+      zaloMsgId: string;
+      ts: number;
+    }[];
+  }
+
+  /** Forgets a failed message (posted, recalled or given up). No-op when there is none. */
+  deleteInboundFailure(zaloMsgId: string): void {
+    this.db.prepare('DELETE FROM inbound_failure WHERE zalo_msg_id = ?').run(zaloMsgId);
   }
 
   /** Stores a portal's display name (a Zalo group rename). No-op when the thread has no portal. */
