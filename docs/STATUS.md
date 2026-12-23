@@ -1,11 +1,12 @@
 # Status
 
-Updated 2026-12-22 by the project manager.
+Updated 2026-12-23 by the project manager.
 
 ## Live state (checked 2026-12-22)
 
 - The repo moved to `E:\lethu\LETU\infra\docker\zalo-beeper-bridge` on 2026-12-18. Rollback set: git tag `rollback/pre-move`, image tag `rollback-pre-move`, `/data/bridge.db.bak-pre-move`.
 - `fix/inbound-retry` (contains `fix/zalo-reaction-sync` and `fix/group-rename`) was deployed 2026-12-22 22:16 (+07): image `46062a413d3d`, schema v12, 20 s connect limit from `compose.yaml`. Rollback set: git tag `rollback/pre-inbound-retry`, image tag `rollback-pre-inbound-retry`, `/data/bridge.db.bak-pre-inbound-retry`.
+- Checked 2026-12-23 08:47 (+07): 11 inbound messages bridged since the deploy, 0 stored failures, 0 restarts. The branch is merged into `main` by fast-forward. The retry itself has not been needed yet in live use.
 - `Error registering user: User ID is in use` in the Appservice log is benign: an existing ghost is registered again on first use after a start, then treated as registered.
 
 ## Live: retry of inbound messages whose Matrix send failed
