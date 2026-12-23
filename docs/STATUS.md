@@ -6,13 +6,13 @@ Updated 2026-12-23 by the project manager.
 
 - The repo moved to `E:\lethu\LETU\infra\docker\zalo-beeper-bridge` on 2026-12-18. Rollback set: git tag `rollback/pre-move`, image tag `rollback-pre-move`, `/data/bridge.db.bak-pre-move`.
 - `fix/inbound-retry` (contains `fix/zalo-reaction-sync` and `fix/group-rename`) was deployed 2026-12-22 22:16 (+07): image `46062a413d3d`, schema v12, 20 s connect limit from `compose.yaml`. Rollback set: git tag `rollback/pre-inbound-retry`, image tag `rollback-pre-inbound-retry`, `/data/bridge.db.bak-pre-inbound-retry`.
-- Checked 2026-12-23 08:47 (+07): 11 inbound messages bridged since the deploy, 0 stored failures, 0 restarts. The branch is merged into `main` by fast-forward. The retry itself has not been needed yet in live use.
+- Checked 2026-12-23 08:47 (+07): 11 inbound messages bridged since the deploy, 0 stored failures, 0 restarts. The branch is merged into `main` by fast-forward. The retry queue was first used live on 2026-12-23, for the recovery below.
 - `Error registering user: User ID is in use` in the Appservice log is benign: an existing ghost is registered again on first use after a start, then treated as registered.
 
 ## Live: retry of inbound messages whose Matrix send failed
 
 - Outage 2026-12-22 (owner report): no messages arrived until 21:02:31. New TCP connections took 3-9 s; Node gives up on each address after 250 ms, so sends failed with `Failed to join room`. Cloudflare WARP is the likely cause of the slowness, not proven.
-- Lost: 29 known messages (28 group messages, 1 call record; 2026-12-20 13:06 to 2026-12-22 20:45). The fix does not recover them. A read-only check on 2026-12-22 showed Zalo still returns all 29; its window is about one week, so the oldest may expire from about 2026-12-27. Ids: `recoverable-ids-2026-12-22.txt` in `E:\Applications\zalo-beeper-bridge-recovery\`.
+- Lost: 29 known messages (28 group messages, 1 call record; 2026-12-20 13:06 to 2026-12-22 20:45). Recovered 2026-12-23 09:43 (+07): with the bridge stopped for 37 s, all 29 were fetched from Zalo; 28 were loaded into `inbound_failure` and posted by the retry queue on the first attempt, with their original Zalo time (checked on the homeserver) and no duplicates. Message `8618662985669` was not posted because it was recalled or deleted in Zalo. DB backup from before: `/data/bridge.db.bak-pre-recover`. Script `recover.mjs` and the ids: `recoverable-ids-2026-12-22.txt` in `E:\Applications\zalo-beeper-bridge-recovery\`.
 - Fix: branch `fix/inbound-retry` (on `fix/zalo-reaction-sync`). Failed messages are stored (`inbound_failure`, schema v12) and retried after 10 s, 1, 5, 15 min, then hourly for 7 days, also after a restart. `compose.yaml` sets the 20 s connect limit.
 - Reviews: security-developer (no exploitable flaw) and quality-control (one blocking defect: a retry that threw synchronously stopped all later retries; fixed).
 - Known limits: failed reactions, pins and polls are not retried; failed redactions are only logged; a late retry can duplicate a message whose response was lost; after a rollback to v11 the leftover `inbound_failure` rows must be dropped by hand.
@@ -35,12 +35,10 @@ Updated 2026-12-23 by the project manager.
 - Beeper to Zalo reactions: unchanged; work per the code.
 - Known gap: `old_reactions` (reactions missed during a disconnect) is not handled.
 - Live counts 2026-12-18 to 2026-12-22: 136 posted (all `via=gmsg`), 1 removed, 1 duplicate, 11 without a bridged target, 6 failed. The client msg id fallback (`via=cli`) has not been used live yet, and no own group reaction has been seen.
+- 2026-12-23: the owner reports that the phone reaction test worked. The bridge log since the 2026-12-22 22:16 deploy has no `self=1` or `via=cli` line, so the client msg id fallback is still not confirmed from the log.
 
 ## Next step
 
-Waiting for the owner:
-
-- React to a group message from the Zalo phone, then check for `via=cli` in the `[reaction] in` log lines.
-- zb-5: post the 29 recoverable messages to Beeper, or leave them.
+None. The 2026-12-22 incident is closed.
 
 Decided 2026-12-22: Cloudflare WARP stays as it is; the bridge relies on the 20 s connect limit.
