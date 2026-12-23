@@ -17,6 +17,14 @@ Updated 2026-12-23 by the project manager.
 - Reviews: security-developer (no exploitable flaw) and quality-control (one blocking defect: a retry that threw synchronously stopped all later retries; fixed).
 - Known limits: failed reactions, pins and polls are not retried; failed redactions are only logged; a late retry can duplicate a message whose response was lost; after a rollback to v11 the leftover `inbound_failure` rows must be dropped by hand.
 
+## Closed: delays on 2026-12-23 (owner report)
+
+- Cause: the whole PC stalled from about 15:29 to 15:57 (+07); not a bridge fault. The Podman VM logged CPU soft lockups of up to 103 s, and Windows services, WARP included, hung or stopped in the same period. What overloaded the PC is not known.
+- Effect: the Beeper and Zalo connections dropped, and 13 messages were caught up at 15:55:44 and posted by 15:57:31. Two thumbnails failed; their photos were posted.
+- Loss: none found. At 20:12 the bridge was stopped for 13 s and Zalo's feed was compared with the DB: 50 messages from 14:54 to 19:48, 0 missing. 0 stored failures, so the retry queue was not used. Script: `gap-1223.mjs` in `E:\Applications\zalo-beeper-bridge-recovery`.
+- Not covered: no message was sent from Beeper to Zalo between the stall and that check, so that direction was not tested after it.
+- Changed: nothing in code or config.
+
 ## Live: group rename sync (owner report 2026-12-15)
 
 - Bug: renaming a Zalo group did not update the Beeper room name.
@@ -39,6 +47,6 @@ Updated 2026-12-23 by the project manager.
 
 ## Next step
 
-None. The 2026-12-22 incident is closed.
+None. The 2026-12-22 and 2026-12-23 incidents are closed.
 
 Decided 2026-12-22: Cloudflare WARP stays as it is; the bridge relies on the 20 s connect limit.
