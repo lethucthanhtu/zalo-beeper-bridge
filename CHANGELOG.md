@@ -155,6 +155,9 @@ voice|video`), the same as mautrix-meta does since November 2026; the body ("Cuá
 
 ### Fixed
 
+- Messages the bridge posts as the owner carry the double-puppet marker, so Beeper can treat them as
+  bridged instead of marking them "not sent".
+- Image and video sizes are sent as whole pixels; Beeper could not read events with fractional sizes.
 - A Zalo message that could not be posted to Beeper (for example while Beeper was
   unreachable) was lost: nothing tried it again. It is now stored in the database (new table
   `inbound_failure`, schema v12) and retried after 10 s, 1, 5 and 15 minutes, then hourly for

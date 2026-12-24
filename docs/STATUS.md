@@ -1,13 +1,27 @@
 # Status
 
-Updated 2026-12-23 by the project manager.
+Updated 2026-12-25 by the project manager.
 
-## Live state (checked 2026-12-22)
+## Live state (checked 2026-12-25 22:29)
 
+- `fix/owner-double-puppet` (`e9fe6d4`, `90e76b8`) was deployed 2026-12-24 21:21 (+07): image `ca8519c27258`, schema v12, no migration. Rollback set: local git tag `rollback/pre-owner-dp`, image tag `rollback-pre-owner-dp`, `/data/bridge.db.bak-pre-owner-dp`. Merged into `main` by fast-forward on 2026-12-25 (PR #8).
+- Checked 2026-12-25 22:29 (+07): healthy, 0 restarts. Since the deploy: 386 messages from Zalo (47 photos), 13 from Beeper, 0 stored failures.
+- The Podman VM has 4 GB RAM and 2 CPUs since 2026-12-24 21:14 (was 2 GB and 1 CPU), set in `.wslconfig`.
 - The repo moved to `E:\lethu\LETU\infra\docker\zalo-beeper-bridge` on 2026-12-18. Rollback set: git tag `rollback/pre-move`, image tag `rollback-pre-move`, `/data/bridge.db.bak-pre-move`.
 - `fix/inbound-retry` (contains `fix/zalo-reaction-sync` and `fix/group-rename`) was deployed 2026-12-22 22:16 (+07): image `46062a413d3d`, schema v12, 20 s connect limit from `compose.yaml`. Rollback set: git tag `rollback/pre-inbound-retry`, image tag `rollback-pre-inbound-retry`, `/data/bridge.db.bak-pre-inbound-retry`.
 - Checked 2026-12-23 08:47 (+07): 11 inbound messages bridged since the deploy, 0 stored failures, 0 restarts. The branch is merged into `main` by fast-forward. The retry queue was first used live on 2026-12-23, for the recovery below.
 - `Error registering user: User ID is in use` in the Appservice log is benign: an existing ghost is registered again on first use after a start, then treated as registered.
+
+## Live: owner markers and image sizes
+
+- Fix 1 (`e9fe6d4`): events the bridge posts as the owner carry `fi.mau.double_puppet_source` in cleartext, so Beeper does not mark them "not sent".
+- Fix 2 (`90e76b8`): image `info.w` and `info.h` are whole numbers, because Beeper reads them as integers.
+- Checks: typecheck, lint, docs build and tests (639 passed, 5 skipped) green locally; CI green on PR #8 and on `main`.
+- Confirmed by the owner on 2026-12-25: own messages from the Zalo app show no "not sent" mark, photos open in Beeper, and messages from Beeper reach Zalo.
+- Follow-ups from the Codex review (older gaps, not regressions):
+  - `setPinned` in `src/bridge/inbound-handler.ts` sends pins without the marker.
+  - Removing the owner's own reaction in `src/bridge/presence-handler.ts` uses `redactEvent`, which cannot carry the marker.
+  - `dimensions()` in `src/bridge/media-content.ts` lets `Infinity` through.
 
 ## Live: retry of inbound messages whose Matrix send failed
 
