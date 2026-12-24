@@ -193,6 +193,17 @@ export const fileExtensionFor = (mimetype: string) =>
   mimetype.split('/')[1]?.replace('jpeg', 'jpg').replace('quicktime', 'mov') ?? 'bin';
 
 /**
+ * `info.w` / `info.h` as whole pixels. Zalo sends fractional sizes (e.g. 776.6666666666666), and
+ * Beeper parses these fields as integers: a fraction makes it reject the whole event, which an
+ * encrypted room shows as a message that cannot be decrypted. A missing or zero side is left out.
+ */
+function dimensions(width: number | undefined, height: number | undefined): { w?: number; h?: number } {
+  const w = Math.round(width ?? 0);
+  const h = Math.round(height ?? 0);
+  return { ...(w ? { w } : {}), ...(h ? { h } : {}) };
+}
+
+/**
  * `m.sticker` content for an uploaded sticker image. `info` carries mautrix's
  * `fi.mau.bridged_sticker` marker (network + Zalo sticker id) so clients and tools can tell the
  * same sticker apart from other images.
@@ -210,8 +221,7 @@ export function stickerContent(
     info: {
       mimetype: image.mimetype,
       size: image.size,
-      ...(image.w ? { w: image.w } : {}),
-      ...(image.h ? { h: image.h } : {}),
+      ...dimensions(image.w, image.h),
       ...(stickerId !== undefined ? { 'fi.mau.bridged_sticker': { network: 'zalo', id: String(stickerId) } } : {}),
     },
   };
@@ -263,8 +273,7 @@ export async function buildMediaEvent(
   const info = {
     mimetype: bytes.mimetype,
     size: bytes.buffer.byteLength,
-    ...(width ? { w: width } : {}),
-    ...(height ? { h: height } : {}),
+    ...dimensions(width, height),
     ...(duration ? { duration } : {}),
     ...(media.kind === 'image' && 'file' in uploaded && !overrides.uploaded
       ? await encryptedThumbnail(upload, bytes.buffer, width, height)

@@ -9,6 +9,7 @@ import {
   isTransientMediaError,
   MediaDownloadError,
   roomUploader,
+  stickerContent,
 } from '../media-content.ts';
 import { toMatrixWaveform } from '../../media-descriptor.ts';
 import { assertZaloMediaUrl, fetchMediaCapped, MediaHttpError, sniffMimetype } from '../media-fetch.ts';
@@ -161,6 +162,25 @@ describe('buildMediaEvent (stickers and files)', () => {
       { buffer: Buffer.alloc(3), mimetype: 'application/pdf' },
     );
     expect(file.content).toMatchObject({ msgtype: 'm.file', body: 'a.pdf', filename: 'a.pdf', url: 'mxc://x/y' });
+  });
+});
+
+describe('media dimensions', () => {
+  const upload = async () => ({ url: 'mxc://x/y' });
+  // Zalo sends sizes such as 776.6666666666666; Beeper reads info.w/h as integers and shows
+  // an encrypted event with a fraction in it as undecryptable
+  it.each(['image', 'video', 'sticker'] as const)('rounds fractional Zalo sizes to integers (%s)', async (kind) => {
+    const { content } = await buildMediaEvent(
+      upload,
+      { kind, urls: [], width: 430.4, height: 776.6666666666666 },
+      { buffer: Buffer.from('x'), mimetype: 'image/png' },
+    );
+    expect(content.info).toMatchObject({ w: 430, h: 777 });
+  });
+
+  it('rounds the size of a sticker cached with a fraction', () => {
+    const content = stickerContent({ uploaded: { url: 'mxc://x/y' }, mimetype: 'image/png', size: 1, w: 99.5, h: 0.2 });
+    expect(content.info).toEqual({ mimetype: 'image/png', size: 1, w: 100 });
   });
 });
 
