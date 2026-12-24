@@ -16,7 +16,7 @@ import {
 import { locationContent, unsupportedNoticeBody } from './zalo-render.ts';
 import { bridgeInboundPhoto, bridgeInboundSticker } from './media-handler.ts';
 import { buildInboundMentions } from './mentions.ts';
-import { rememberBridgedEvent, SELF_BRIDGE_MARKER, type BridgedEvents } from './self-bridge.ts';
+import { rememberBridgedEvent, ownerEventMarkers, type BridgedEvents } from './self-bridge.ts';
 import type { MappingStore, PortalRow } from './mapping-store.ts';
 import { ownerIntent } from './owner-intent.ts';
 import { InboundPolls } from './inbound-poll.ts';
@@ -44,6 +44,8 @@ export type InboundHandlerDeps = {
   /** shared with OutboundHandler: event_ids the bridge posted as the owner
    * (own phone messages) so they are never sent back to Zalo (anti-loop). */
   bridgedEventIds: BridgedEvents;
+  /** Bridge id (`sh-zalo`), the double-puppet source on events posted as the owner. */
+  bridgeId: string;
   /** whether a portal room is end-to-bridge encrypted, so media goes up encrypted
    * (unset or false = plain; resolved lazily as the crypto device starts after the handler) */
   isEncrypted?: (roomId: string) => Promise<boolean>;
@@ -292,7 +294,7 @@ export class InboundHandler {
    * Own echoes only backfill quote/cliMsgId on the existing row; duplicates are
    * dropped. Otherwise ensures the portal (and, for groups, the sender ghost in
    * the room), posts the content as the sender ghost or — for the owner's own
-   * phone messages — as the owner (tagged with SELF_BRIDGE_MARKER and added to
+   * phone messages — as the owner (tagged with ownerEventMarkers and added to
    * `bridgedEventIds`), then records the message mapping.
    * @param timer Phase stopwatch of this message (default: one that never logs).
    * @param opts.isRetry The first attempt already ruled out an echo, so a guard armed since
@@ -358,7 +360,7 @@ export class InboundHandler {
     // messages this marks them so OutboundHandler never loops them back to Zalo.
     // Zalo quote → Matrix reply: map the quoted msgId to its bridged Matrix event.
     const extraContent: Record<string, unknown> = {};
-    if (msg.isSelf) extraContent[SELF_BRIDGE_MARKER] = true;
+    if (msg.isSelf) Object.assign(extraContent, ownerEventMarkers(this.deps.bridgeId));
     const replyEventId = this.resolveReply(msg, portal.room_id);
     if (replyEventId) extraContent['m.relates_to'] = { 'm.in_reply_to': { event_id: replyEventId } };
 
@@ -580,7 +582,7 @@ export class InboundHandler {
       : await this.intentForSender(msg, portal.room_id);
     const encrypted = (await this.deps.isEncrypted?.(portal.room_id)) ?? false;
     const extraContent: Record<string, unknown> = {};
-    if (msg.isSelf) extraContent[SELF_BRIDGE_MARKER] = true;
+    if (msg.isSelf) Object.assign(extraContent, ownerEventMarkers(this.deps.bridgeId));
     const replyEventId = this.resolveReply(msg, portal.room_id);
     if (replyEventId) extraContent['m.relates_to'] = { 'm.in_reply_to': { event_id: replyEventId } };
 

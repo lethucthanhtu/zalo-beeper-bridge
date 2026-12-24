@@ -25,6 +25,7 @@ function setup(ownId: string | null = 'me') {
   const zalo = { ownId: 'me', react: vi.fn().mockResolvedValue(undefined) };
   const presence = new PresenceHandler(store, puppets as never, zalo as never, OWNER, () => ownId, {
     ownerIntent: () => ownerIntent as never,
+    bridgeId: 'sh-zalo',
     bridgedEventIds,
     echo,
   });
@@ -77,6 +78,7 @@ describe('reaction sync — Zalo → Beeper', () => {
     expect(t.ownerSend).toHaveBeenCalledWith('!dm:x', 'm.reaction', {
       'm.relates_to': { rel_type: 'm.annotation', event_id: '$msg1', key: '❤️' },
       [SELF_BRIDGE_MARKER]: true,
+      'fi.mau.double_puppet_source': 'sh-zalo',
     });
     expect(t.bridgedEventIds.has('$ownReaction')).toBe(true);
     expect(t.store.getReactions('m1', 'me')).toHaveLength(1);
@@ -229,6 +231,7 @@ describe('reaction sync — target resolved by client msg id (Zalo mobile sends 
     expect(t.ownerSend).toHaveBeenCalledWith('!g:x', 'm.reaction', {
       'm.relates_to': { rel_type: 'm.annotation', event_id: '$gmsg1', key: '❤️' },
       [SELF_BRIDGE_MARKER]: true,
+      'fi.mau.double_puppet_source': 'sh-zalo',
     });
     // recorded under the real msg id, so later lookups by it match
     expect(t.store.getReactions('gm1', 'me')).toHaveLength(1);

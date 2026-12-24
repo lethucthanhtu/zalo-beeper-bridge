@@ -3,6 +3,7 @@
 // appservice, and outbound must never send them to Zalo again. Two signals cover it:
 // a marker in the content (deterministic) and an in-memory set of event_ids.
 import type { WeakEvent } from 'matrix-appservice-bridge';
+import { DOUBLE_PUPPET_SOURCE_KEY } from '../matrix/history-encryption.ts';
 
 /**
  * Content marker on messages the bridge double-puppets as the owner (mirroring
@@ -12,6 +13,16 @@ import type { WeakEvent } from 'matrix-appservice-bridge';
  * OutboundHandler can drop it deterministically and never loop it back to Zalo.
  */
 export const SELF_BRIDGE_MARKER = 'com.zalo-bridge.self';
+
+/**
+ * Content keys for every event the bridge posts as the owner: the loop marker for our own
+ * outbound side, and the double-puppet source for Beeper's server. Without the source the
+ * server waits for the bridge to confirm the event and marks it "not sent" on a timeout.
+ */
+export const ownerEventMarkers = (bridgeId: string): Record<string, unknown> => ({
+  [SELF_BRIDGE_MARKER]: true,
+  [DOUBLE_PUPPET_SOURCE_KEY]: bridgeId,
+});
 
 /**
  * event_ids the bridge posted as the owner plus Matrix events already sent to Zalo. One

@@ -3,6 +3,7 @@ import { EchoSuppressor } from '../echo-suppressor.ts';
 import { InboundHandler } from '../inbound-handler.ts';
 import { MappingStore } from '../mapping-store.ts';
 import { SELF_BRIDGE_MARKER } from '../self-bridge.ts';
+import { DOUBLE_PUPPET_SOURCE_KEY } from '../../matrix/history-encryption.ts';
 import { installEncryptedSend, type RoomEncryption, type SendingClient } from '../../matrix/crypto.ts';
 import type { ZaloContent, ZaloMessage } from '../../zalo/types.ts';
 
@@ -76,6 +77,7 @@ function setup(options: { encrypted: boolean } = { encrypted: true }) {
     resolveGroupName: async () => null,
     resolveStickerUrl: async () => 'https://sticker.zdn.vn/s.png',
     getOwnZaloId: () => 'me',
+    bridgeId: 'sh-zalo',
     bridgedEventIds: new Set<string>(),
     isEncrypted: (roomId: string) => rooms.isEncrypted(roomId),
   };
@@ -152,7 +154,11 @@ describe('InboundHandler in an encrypted room', () => {
     await t.process({ kind: 'text', text: 'from my phone' }, { isSelf: true, senderId: 'me' });
     expect(t.raw[0]!.type).toBe('m.room.encrypted');
     expect(t.raw[0]!.content).not.toHaveProperty(SELF_BRIDGE_MARKER);
-    expect(t.encrypted[0]!.content).toMatchObject({ body: 'from my phone', [SELF_BRIDGE_MARKER]: true });
+    expect(t.encrypted[0]!.content).toMatchObject({
+      body: 'from my phone',
+      [SELF_BRIDGE_MARKER]: true,
+      [DOUBLE_PUPPET_SOURCE_KEY]: 'sh-zalo',
+    });
   });
 
   it('uploads media encrypted and sends file, never url', async () => {

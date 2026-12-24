@@ -5,7 +5,7 @@ import type { Intent } from 'matrix-appservice-bridge';
 import type { InboundHandlerDeps } from './inbound-handler.ts';
 import type { PollRow, PortalRow } from './mapping-store.ts';
 import { ownerIntent } from './owner-intent.ts';
-import { rememberBridgedEvent, SELF_BRIDGE_MARKER } from './self-bridge.ts';
+import { rememberBridgedEvent, ownerEventMarkers } from './self-bridge.ts';
 import {
   answerIdFor,
   buildPollEnd,
@@ -23,7 +23,7 @@ const TALLY_KEY = '#tally';
 
 export type InboundPollDeps = Pick<
   InboundHandlerDeps,
-  'bridge' | 'store' | 'puppets' | 'portals' | 'echo' | 'ownerUserId' | 'getOwnZaloId' | 'bridgedEventIds'
+  'bridge' | 'store' | 'puppets' | 'portals' | 'echo' | 'ownerUserId' | 'getOwnZaloId' | 'bridgedEventIds' | 'bridgeId'
 > & {
   /** reads a poll's options and voters from Zalo (null when it cannot be read) */
   getPollDetail: (pollId: number) => Promise<ZaloPoll | null>;
@@ -140,7 +140,7 @@ export class InboundPolls {
 
   /**
    * Sends one poll event as `uid`: the owner for the account's own uid (tagged with
-   * SELF_BRIDGE_MARKER and remembered, so OutboundHandler never sends it back to Zalo),
+   * ownerEventMarkers and remembered, so OutboundHandler never sends it back to Zalo),
    * that user's ghost for anybody else, the bot when the sender is unknown.
    * @returns the event_id
    */
@@ -158,7 +158,7 @@ export class InboundPolls {
       : uid
         ? await this.ghostIntent(uid, portal)
         : this.deps.bridge.getIntent();
-    const body = asOwner ? { ...content, [SELF_BRIDGE_MARKER]: true } : content;
+    const body = asOwner ? { ...content, ...ownerEventMarkers(this.deps.bridgeId) } : content;
     const eventId = (await intent.sendEvent(portal.room_id, type, body)).event_id;
     if (asOwner) rememberBridgedEvent(this.deps.bridgedEventIds, eventId);
     return eventId;

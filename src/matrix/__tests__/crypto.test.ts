@@ -254,6 +254,17 @@ describe('createRoomEncryption', () => {
     expect(e.onRoomEvent).not.toHaveBeenCalled();
   });
 
+  it('keeps the double-puppet source next to the ciphertext, so the server sees an owner event as bridged', async () => {
+    const e = engine({ encryptRoomEvent: vi.fn(async () => ({ algorithm: 'm.megolm.v1.aes-sha2', ciphertext: 'x' })) });
+    const rooms = createRoomEncryption(e, async () => undefined);
+    const content = { body: 'hi', 'fi.mau.double_puppet_source': 'sh-zalo', 'com.zalo-bridge.self': true };
+    expect(await rooms.encrypt('!r:x', 'm.room.message', content)).toEqual({
+      algorithm: 'm.megolm.v1.aes-sha2',
+      ciphertext: 'x',
+      'fi.mau.double_puppet_source': 'sh-zalo',
+    });
+  });
+
   it('keeps m.relates_to next to the ciphertext so replies, reactions and edits stay linked', async () => {
     const relation = { 'm.in_reply_to': { event_id: '$parent' } };
     const e = engine({ encryptRoomEvent: vi.fn(async () => ({ algorithm: 'm.megolm.v1.aes-sha2', ciphertext: 'x' })) });

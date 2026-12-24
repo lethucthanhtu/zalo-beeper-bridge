@@ -54,6 +54,7 @@ function setup() {
     resolveStickerUrl: async () => null,
     getOwnZaloId: () => 'me',
     bridgedEventIds: new Set<string>(),
+    bridgeId: 'sh-zalo',
     onMediaFailure,
   };
   const handler = new InboundHandler(deps as never);
@@ -105,6 +106,19 @@ describe('InboundHandler media repair', () => {
     expect(t.store.getOpenMediaFailure('m1')).toBeNull();
     expect(t.store.listOpenMediaFailures()).toEqual([]);
     expect(t.redacted).toEqual([{ eventId: '$ev1', by: 'ghost' }]);
+  });
+
+  it("marks the owner's repaired file as an event of the bridge", async () => {
+    serve();
+    const t = setup();
+    const own = (url: string): ZaloMessage => ({ ...t.message(url), senderId: 'me', isSelf: true });
+    await t.process(own('https://f1.zdn.vn/dead/a.pdf'));
+    await expect(t.handler.repairMedia(own('https://f1.zdn.vn/ok/a.pdf'))).resolves.toEqual({ status: 'repaired' });
+    expect(t.sent[1]!.content).toMatchObject({
+      msgtype: 'm.file',
+      'com.zalo-bridge.self': true,
+      'fi.mau.double_puppet_source': 'sh-zalo',
+    });
   });
 
   it('leaves the failure open while the download still fails', async () => {

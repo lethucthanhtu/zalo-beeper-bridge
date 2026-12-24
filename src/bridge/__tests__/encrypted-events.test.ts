@@ -10,6 +10,7 @@ import {
   type RoomEncryption,
   type SendingClient,
 } from '../../matrix/crypto.ts';
+import { DOUBLE_PUPPET_SOURCE_KEY } from '../../matrix/history-encryption.ts';
 import type { ZaloReactionEvent } from '../../zalo/types.ts';
 
 // Audit of every event kind in an encrypted portal: what the bridge sends (Zalo -> Matrix)
@@ -80,6 +81,7 @@ function setup() {
   const bridgedEventIds = new Set<string>();
   const presence = new PresenceHandler(store, puppets as never, zalo as never, OWNER, () => 'me', {
     ownerIntent: () => owner as never,
+    bridgeId: 'sh-zalo',
     bridgedEventIds,
     echo,
   });
@@ -150,7 +152,10 @@ describe('Zalo -> Matrix events in an encrypted room', () => {
     await t.presence.handleReaction(zaloReaction({ isSelf: true, senderId: 'me' }));
     expect(t.raw.map((e) => e.type)).toEqual(['m.room.encrypted']);
     expect(t.raw[0]!.content).not.toHaveProperty(SELF_BRIDGE_MARKER);
-    expect(t.encrypted[0]!.content).toMatchObject({ [SELF_BRIDGE_MARKER]: true });
+    expect(t.encrypted[0]!.content).toMatchObject({
+      [SELF_BRIDGE_MARKER]: true,
+      [DOUBLE_PUPPET_SOURCE_KEY]: 'sh-zalo',
+    });
   });
 
   it('removes a reaction with a plain redaction, never through encrypt', async () => {

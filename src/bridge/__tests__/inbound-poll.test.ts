@@ -5,6 +5,7 @@ import { EchoSuppressor } from '../echo-suppressor.ts';
 import { InboundHandler } from '../inbound-handler.ts';
 import { MappingStore } from '../mapping-store.ts';
 import { SELF_BRIDGE_MARKER } from '../self-bridge.ts';
+import { DOUBLE_PUPPET_SOURCE_KEY } from '../../matrix/history-encryption.ts';
 import { POLL_END, POLL_RESPONSE, POLL_START } from '../poll-content.ts';
 import type { ZaloPoll, ZaloPollEvent } from '../../zalo/types.ts';
 
@@ -64,6 +65,7 @@ function setup() {
     resolveGroupName: async () => null,
     resolveStickerUrl: async () => null,
     getOwnZaloId: () => 'me',
+    bridgeId: 'sh-zalo',
     bridgedEventIds: new Set<string>(),
     getPollDetail: vi.fn(async (_pollId: number) => poll.current),
   };
@@ -105,6 +107,7 @@ describe('InboundHandler polls: creation', () => {
     });
     expect(content['org.matrix.msc1767.text']).toBe('Lunch?\n1. Pho\n2. Bun');
     expect(content[SELF_BRIDGE_MARKER]).toBeUndefined();
+    expect(content[DOUBLE_PUPPET_SOURCE_KEY]).toBeUndefined();
 
     const row = t.store.getPollById(7)!;
     expect(row).toMatchObject({ roomId: ROOM, eventId: '$u2-1', creatorId: 'u2', multi: false, closed: false });
@@ -129,6 +132,7 @@ describe('InboundHandler polls: creation', () => {
 
     expect(t.owner.sendEvent).toHaveBeenCalledTimes(1);
     expect(t.owner.sendEvent.mock.calls[0]![2][SELF_BRIDGE_MARKER]).toBe(true);
+    expect(t.owner.sendEvent.mock.calls[0]![2][DOUBLE_PUPPET_SOURCE_KEY]).toBe('sh-zalo');
     expect(t.deps.bridgedEventIds.has('$owner-1')).toBe(true);
     expect(t.deps.puppets.ensurePuppet).not.toHaveBeenCalled();
   });
@@ -214,6 +218,7 @@ describe('InboundHandler polls: votes', () => {
     const call = t.owner.sendEvent.mock.calls[0]!;
     expect(call[1]).toBe(POLL_RESPONSE);
     expect(call[2][SELF_BRIDGE_MARKER]).toBe(true);
+    expect(t.owner.sendEvent.mock.calls[0]![2][DOUBLE_PUPPET_SOURCE_KEY]).toBe('sh-zalo');
     expect(t.deps.bridgedEventIds.has('$owner-2')).toBe(true);
   });
 

@@ -5,7 +5,7 @@
 import type { Intent } from 'matrix-appservice-bridge';
 import type { EchoSuppressor } from './echo-suppressor.ts';
 import type { MappingStore } from './mapping-store.ts';
-import { rememberBridgedEvent, SELF_BRIDGE_MARKER, type BridgedEvents } from './self-bridge.ts';
+import { rememberBridgedEvent, ownerEventMarkers, type BridgedEvents } from './self-bridge.ts';
 import type { PuppetRegistry } from './puppet-registry.ts';
 import { isKnownZaloIcon, zaloToEmoji } from '../zalo/reaction-map.ts';
 import type { ZaloClient } from '../zalo/zalo-client.ts';
@@ -24,6 +24,8 @@ export type PresenceOwnerDeps = {
   ownerIntent: () => Intent;
   /** Event ids the bridge posted as the owner (OutboundHandler skips them). */
   bridgedEventIds: BridgedEvents;
+  /** Bridge id (`sh-zalo`), the double-puppet source on events posted as the owner. */
+  bridgeId: string;
   /** Recognises Zalo's echo of a reaction removal made in Beeper. */
   echo: EchoSuppressor;
 };
@@ -206,7 +208,7 @@ export class PresenceHandler {
     let eventId: string;
     try {
       if (isOwn) {
-        content[SELF_BRIDGE_MARKER] = true;
+        Object.assign(content, ownerEventMarkers(this.owner.bridgeId));
         ({ event_id: eventId } = await this.owner.ownerIntent().sendEvent(target.roomId, 'm.reaction', content));
         rememberBridgedEvent(this.owner.bridgedEventIds, eventId);
       } else {

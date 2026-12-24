@@ -17,6 +17,7 @@ import {
 import { Attachment, EncryptedAttachment, type StoreType } from '@matrix-org/matrix-sdk-crypto-nodejs';
 import { AppService } from 'matrix-appservice';
 import { isRecord, sleep } from '../util.ts';
+import { CLEARTEXT_KEYS } from './history-encryption.ts';
 
 /** Device credentials of the bot, persisted in the crypto store directory. */
 type BotDevice = {
@@ -533,9 +534,11 @@ export function createRoomEncryption(
       .catch(() => undefined)
       .then(async () => {
         const encryptedContent = (await engine.encryptRoomEvent(roomId, type, content)) as Record<string, unknown>;
-        // Like Element: the relation also stays in clear, the homeserver needs it to bundle edits and reactions
-        const relation = isRecord(content) ? content['m.relates_to'] : undefined;
-        return relation === undefined ? encryptedContent : { ...encryptedContent, 'm.relates_to': relation };
+        // Like Element: the homeserver reads these keys, so they also stay in clear (see CLEARTEXT_KEYS)
+        const clear: Record<string, unknown> = {};
+        if (isRecord(content))
+          for (const key of CLEARTEXT_KEYS) if (content[key] !== undefined) clear[key] = content[key];
+        return { ...encryptedContent, ...clear };
       });
     roomQueues.set(roomId, next);
     next

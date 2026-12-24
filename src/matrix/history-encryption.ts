@@ -30,7 +30,7 @@ export const DOUBLE_PUPPET_SOURCE_KEY = 'fi.mau.double_puppet_source';
  * replies, edits and reactions from `m.relates_to`, and Beeper's server only treats an owner
  * event as already bridged (no "failed to send" status) when it sees `fi.mau.double_puppet_source`.
  */
-const CLEARTEXT_KEYS = ['m.relates_to', DOUBLE_PUPPET_SOURCE_KEY] as const;
+export const CLEARTEXT_KEYS = ['m.relates_to', DOUBLE_PUPPET_SOURCE_KEY] as const;
 
 /** Error text of the crypto machine when the megolm session hit its message or age limit. */
 const SESSION_EXPIRED = 'Session expired';

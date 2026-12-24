@@ -141,6 +141,7 @@ const inbound = new InboundHandler({
   resolveStickerUrl: (stickerId) => zalo.getStickerImageUrl(stickerId),
   getOwnZaloId: () => zalo.ownId,
   bridgedEventIds,
+  bridgeId: bridgeAppId,
   isEncrypted: async (roomId) => (await roomCrypto?.isEncrypted(roomId)) ?? false,
   getPollDetail: (pollId) => zalo.getPollDetail(pollId),
   // Zalo sends a system bubble next to a pin event, in either order: wait this long for the pair
@@ -343,6 +344,7 @@ zalo.on('call', (signal) => void callRing.handle(signal));
 const presence = new PresenceHandler(store, puppets, zalo, config.matrix.owner, () => zalo.ownId, {
   ownerIntent: () => ownerIntent(bridge, config.matrix.owner),
   bridgedEventIds,
+  bridgeId: bridgeAppId,
   echo: echoSuppressor,
 });
 // Zalo ephemeral signals → ghost read receipts / typing / reactions in Matrix (errors logged)
