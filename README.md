@@ -92,6 +92,9 @@ cp ~/.config/bbctl/config.json container-config/bbctl-config.json
 podman compose up -d --build                    # or: docker compose up -d --build
 ```
 
+A prebuilt image is available at `ghcr.io/lethucthanhtu/zalo-beeper-bridge`. See
+[Use the prebuilt image](docs/deployment/container.md#use-the-prebuilt-image) to run it without a local build.
+
 In Beeper, open a chat with `@sh-zalobot:beeper.local`, send `login` and scan the QR code with the Zalo app on your phone. Then send `sync` to create rooms for your pinned chats and groups.
 
 > [!IMPORTANT]

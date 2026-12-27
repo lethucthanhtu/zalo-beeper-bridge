@@ -1,6 +1,6 @@
 # Status
 
-Updated 2026-12-25 by the project manager.
+Updated 2026-12-27 by the project manager.
 
 ## Live state (checked 2026-12-25 22:29)
 
@@ -11,6 +11,16 @@ Updated 2026-12-25 by the project manager.
 - `fix/inbound-retry` (contains `fix/zalo-reaction-sync` and `fix/group-rename`) was deployed 2026-12-22 22:16 (+07): image `46062a413d3d`, schema v12, 20 s connect limit from `compose.yaml`. Rollback set: git tag `rollback/pre-inbound-retry`, image tag `rollback-pre-inbound-retry`, `/data/bridge.db.bak-pre-inbound-retry`.
 - Checked 2026-12-23 08:47 (+07): 11 inbound messages bridged since the deploy, 0 stored failures, 0 restarts. The branch is merged into `main` by fast-forward. The retry queue was first used live on 2026-12-23, for the recovery below.
 - `Error registering user: User ID is in use` in the Appservice log is benign: an existing ghost is registered again on first use after a start, then treated as registered.
+
+## Container image on GHCR
+
+- Owner request 2026-12-27: build and publish the image on GitHub, as a fork already does. Owner's choices: build on every green push to `main`, public image.
+- Job `image` in `.github/workflows/ci.yml` runs only on `main` of this repository, after `check` and `docs` pass. It pushes `ghcr.io/lethucthanhtu/zalo-beeper-bridge` for amd64 and arm64 with the tags `latest` and `sha-<7>`.
+- `latest` moves only if the commit of the run is still the tip of `main` at the tag step, so an older run never overwrites a newer image. If a newer commit lands during a run and then fails CI, the older green commit gets only its `sha-` tag, and `latest` moves again at the next green push.
+- GitHub creates a new package as private. Set it to Public once in the package settings after the first publish, then check with a pull that is not logged in.
+- `.dockerignore` now also keeps nested configs, databases and keys out of the build context.
+- Not tested: running the image on an arm64 machine.
+- The live container still runs the locally built image; this change does not touch it.
 
 ## Live: owner markers and image sizes
 
