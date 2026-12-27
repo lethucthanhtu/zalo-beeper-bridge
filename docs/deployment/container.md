@@ -55,6 +55,27 @@ DBG Appservice transaction websocket opened        <- bbctl proxy connected to B
 [zalo] no valid saved credentials — send 'login'   <- first run only
 ```
 
+### Use the prebuilt image
+
+Each green CI run from `main` publishes the public
+`ghcr.io/lethucthanhtu/zalo-beeper-bridge` image for `linux/amd64` and `linux/arm64`.
+No login is needed to pull it, and it contains no configuration or credentials. `latest` is the
+newest green `main`; `sha-<first 7 characters of the commit>` pins or rolls back to
+one exact commit.
+
+`compose.yaml` keeps `build: .` and uses the local
+`localhost/zalo-beeper-bridge:latest` name. Pull and tag the image before starting
+without a build:
+
+```bash
+podman pull ghcr.io/lethucthanhtu/zalo-beeper-bridge:latest
+podman tag ghcr.io/lethucthanhtu/zalo-beeper-bridge:latest localhost/zalo-beeper-bridge:latest
+podman compose up -d --no-build
+```
+
+Docker works the same way. The arm64 image is built by CI under emulation and has not
+been run on an arm64 machine.
+
 ## 3. Add the Zalo account and sync
 
 1. In Beeper, open the DM with `@sh-zalobot:beeper.local` and send `login`.

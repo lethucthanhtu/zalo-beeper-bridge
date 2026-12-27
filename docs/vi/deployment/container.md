@@ -55,6 +55,26 @@ DBG Appservice transaction websocket opened        <- bbctl proxy connected to B
 [zalo] no valid saved credentials — send 'login'   <- first run only
 ```
 
+### Dùng image dựng sẵn
+
+Mỗi lần CI của `main` chạy xanh sẽ publish image công khai
+`ghcr.io/lethucthanhtu/zalo-beeper-bridge` cho `linux/amd64` và `linux/arm64`.
+Không cần đăng nhập để tải image, và image không chứa cấu hình hay thông tin xác thực. `latest`
+là bản `main` chạy xanh mới nhất; `sha-<7 ký tự đầu của commit>` ghim hoặc rollback
+về đúng một commit.
+
+`compose.yaml` vẫn giữ `build: .` và dùng tên cục bộ
+`localhost/zalo-beeper-bridge:latest`. Pull rồi tag image trước khi chạy mà không build:
+
+```bash
+podman pull ghcr.io/lethucthanhtu/zalo-beeper-bridge:latest
+podman tag ghcr.io/lethucthanhtu/zalo-beeper-bridge:latest localhost/zalo-beeper-bridge:latest
+podman compose up -d --no-build
+```
+
+Docker hoạt động tương tự. Image arm64 được CI build qua emulation và chưa được chạy
+trên máy arm64.
+
 ## 3. Thêm tài khoản Zalo và đồng bộ
 
 1. Trong Beeper, mở DM với `@sh-zalobot:beeper.local` và gửi `login`.

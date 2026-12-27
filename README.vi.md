@@ -92,6 +92,9 @@ cp ~/.config/bbctl/config.json container-config/bbctl-config.json
 podman compose up -d --build                    # hoặc: docker compose up -d --build
 ```
 
+Đã có image dựng sẵn tại `ghcr.io/lethucthanhtu/zalo-beeper-bridge`. Xem
+[Dùng image dựng sẵn](docs/vi/deployment/container.md#dùng-image-dựng-sẵn) để chạy mà không cần build trên máy.
+
 Trong Beeper, mở chat với `@sh-zalobot:beeper.local`, gửi `login` và quét mã QR bằng app Zalo trên điện thoại. Sau đó gửi `sync` để tạo phòng cho các chat được ghim và các nhóm.
 
 > [!IMPORTANT]
