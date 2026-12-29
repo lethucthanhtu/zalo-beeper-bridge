@@ -1,9 +1,11 @@
 # Status
 
-Updated 2026-12-27 by the project manager.
+Updated 2026-12-29 by the project manager.
 
-## Live state (checked 2026-12-25 22:29)
+## Live state (checked 2026-12-29 18:54)
 
+- `fix/group-poll-messages` (`301591a`, not pushed, no PR yet) was deployed 2026-12-29 18:53 (+07): image `1d75e4d87031`, schema v12, no migration. It only adds a diagnostic log for group polls (field names and types, no content); remove it when the poll bug is fixed. Rollback set: local git tag `rollback/pre-poll-log`, image tag `rollback-pre-poll-log`, `/data/bridge.db.bak-pre-poll-log`.
+- Compose provider: Docker Desktop's `docker-compose` is no longer on this PC. Before `podman compose`, set `PODMAN_COMPOSE_PROVIDER=E:\Applications\docker-compose\docker-compose.exe` (official standalone 5.1.4).
 - `fix/owner-double-puppet` (`e9fe6d4`, `90e76b8`) was deployed 2026-12-24 21:21 (+07): image `ca8519c27258`, schema v12, no migration. Rollback set: local git tag `rollback/pre-owner-dp`, image tag `rollback-pre-owner-dp`, `/data/bridge.db.bak-pre-owner-dp`. Merged into `main` by fast-forward on 2026-12-25 (PR #8).
 - Checked 2026-12-25 22:29 (+07): healthy, 0 restarts. Since the deploy: 386 messages from Zalo (47 photos), 13 from Beeper, 0 stored failures.
 - The Podman VM has 4 GB RAM and 2 CPUs since 2026-12-24 21:14 (was 2 GB and 1 CPU), set in `.wslconfig`.
