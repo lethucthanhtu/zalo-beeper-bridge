@@ -7,6 +7,7 @@ import { imageSize } from 'image-size';
 import type { Bridge, WeakEvent } from 'matrix-appservice-bridge';
 import { isAdts, transcodeToAac } from './audio-remux.ts';
 import type { EchoSuppressor } from './echo-suppressor.ts';
+import { describeDownloadError, isTransientMediaError } from './media-content.ts';
 import { downloadMatrixMedia } from './media-fetch.ts';
 import { mentionsFromUserIds, parseOutboundMentions } from './mentions.ts';
 import type { MappingStore, PortalRow, ReactionRow } from './mapping-store.ts';
@@ -23,6 +24,7 @@ import { isOwnEcho, type BridgedEvents } from './self-bridge.ts';
 import { emojiToZalo, REACTION_NONE } from '../zalo/reaction-map.ts';
 import type { LinkPreviewHint, ZaloClient } from '../zalo/zalo-client.ts';
 import { errorMessage } from '../error-message.ts';
+import { sleep } from '../util.ts';
 
 /** Removes the Matrix rich-reply fallback ("> <@user> quoted text" lines + blank line). */
 export function stripReplyFallback(body: string): string {
@@ -97,6 +99,9 @@ export function buildFilename(msgtype: string, nameHint: string | undefined, mim
   return `${base}.${ext}` as `${string}.${string}`;
 }
 
+/** Pauses before the second and third attempt of a vote that a network error stopped. */
+const VOTE_RETRY_DELAYS_MS = [2_000, 5_000];
+
 /** Collaborators and settings the outbound pipeline needs. */
 export type OutboundHandlerDeps = {
   bridge: Bridge;
@@ -123,6 +128,8 @@ export type OutboundHandlerDeps = {
  */
 export class OutboundHandler {
   private readonly deps: OutboundHandlerDeps;
+  /** Last vote per poll id; a newer vote waits for it, and it stops retrying once it is not the last. */
+  private readonly lastVotes = new Map<number, Promise<void>>();
 
   /** @param deps Shared bridge collaborators (see OutboundHandlerDeps). */
   constructor(deps: OutboundHandlerDeps) {
@@ -541,6 +548,7 @@ export class OutboundHandler {
           }),
           multi,
         });
+        echo.settlePoll(portal.thread_id, poll.pollId);
       }
     } catch (err) {
       echo.cancelPoll(portal.thread_id);
@@ -549,9 +557,12 @@ export class OutboundHandler {
     }
   }
 
-  /** poll.response → `votePoll`. The vote is stored first (Zalo's echo can win the race) and restored on failure. */
+  /**
+   * poll.response → `votePoll`. Matrix events are handled concurrently, so the votes of one poll
+   * go out one after the other: Zalo must end up with the owner's newest choice.
+   */
   private async votePoll(content: Record<string, unknown>, portal: PortalRow): Promise<void> {
-    const { store, zalo } = this.deps;
+    const { store } = this.deps;
     const response = parsePollResponse(content);
     const poll = response && store.getPollByEventId(response.startEventId);
     if (!response || !poll || poll.closed) return;
@@ -559,21 +570,56 @@ export class OutboundHandler {
       const option = poll.options.find((o) => o.answerId === id);
       return option ? [option.optionId] : [];
     });
+    const previous = this.lastVotes.get(poll.pollId) ?? Promise.resolve();
+    const current: Promise<void> = previous.then(() =>
+      this.deliverVote(poll.pollId, optionIds, portal.room_id, () => this.lastVotes.get(poll.pollId) !== current),
+    );
+    this.lastVotes.set(poll.pollId, current);
+    try {
+      await current;
+    } finally {
+      if (this.lastVotes.get(poll.pollId) === current) this.lastVotes.delete(poll.pollId);
+    }
+  }
+
+  /**
+   * Sends one vote. It is stored first (Zalo's echo can win the race) and restored on failure.
+   * A network error is retried: a vote carries the full choice, so sending it twice is harmless.
+   *
+   * @param superseded - Whether the owner has voted again since; this vote is then dropped silently.
+   */
+  private async deliverVote(
+    pollId: number,
+    optionIds: number[],
+    roomId: string,
+    superseded: () => boolean,
+  ): Promise<void> {
+    const { store, zalo } = this.deps;
+    if (superseded()) return;
     const ownId = zalo.ownId;
     const saveVote = (votes: number[] | undefined) => {
       if (!ownId) return;
-      const next = { ...store.getPollById(poll.pollId)!.votes };
+      const next = { ...store.getPollById(pollId)!.votes };
       if (votes?.length) next[ownId] = votes;
       else delete next[ownId];
-      store.setPollVotes(poll.pollId, next);
+      store.setPollVotes(pollId, next);
     };
-    const before = ownId ? poll.votes[ownId] : undefined;
+    const before = ownId ? store.getPollById(pollId)!.votes[ownId] : undefined;
     saveVote(optionIds);
-    try {
-      await zalo.votePoll(poll.pollId, optionIds);
-    } catch (err) {
-      saveVote(before);
-      await this.notice(portal.room_id, `⚠ Failed to deliver the vote to Zalo: ${errorMessage(err)}`);
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await zalo.votePoll(pollId, optionIds);
+        return;
+      } catch (err) {
+        const reason = describeDownloadError(err);
+        console.warn(`[poll] vote attempt ${attempt + 1} failed:`, reason);
+        const delay = isTransientMediaError(err) ? VOTE_RETRY_DELAYS_MS[attempt] : undefined;
+        if (delay !== undefined && !superseded()) await sleep(delay);
+        if (delay !== undefined && !superseded()) continue;
+        saveVote(before);
+        if (!superseded()) await this.notice(roomId, `⚠ Failed to deliver the vote to Zalo: ${reason}`);
+        return;
+      }
     }
   }
 

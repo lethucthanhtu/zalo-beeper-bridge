@@ -62,59 +62,6 @@ describe('ZaloClient poll events', () => {
   });
 });
 
-describe('ZaloClient board event log', () => {
-  /** Emits one group_event on a started client and returns what it logged. */
-  function logFor(event: Record<string, unknown>): string[] {
-    const listener = new EventEmitter();
-    const client = clientWith({ listener });
-    (client as unknown as { listenerManager: unknown }).listenerManager = { start: vi.fn() };
-    client.startListening();
-    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
-    listener.emit('group_event', { threadId: '987654321', isSelf: false, ...event });
-    const lines = log.mock.calls.map((call) => String(call[0]));
-    log.mockRestore();
-    return lines.filter((line) => line.startsWith('[board]'));
-  }
-
-  it('logs the outcome of a recognised poll without its shape', () => {
-    const groupTopic = { type: 3, params: '{"pollId":4242,"title":"Lunch?"}' };
-    expect(logFor({ type: 'update_board', act: 'update_board', data: { sourceId: 'u3', groupTopic } })).toEqual([
-      '[board] in type=update_board act=update_board outcome=poll topicType=3',
-    ]);
-  });
-
-  it('logs names and types only, never values, when no handler takes the event', () => {
-    const groupTopic = { type: '3', id: '555666777', params: '{"poll_id":4242,"title":"Lunch?","5556667":1}' };
-    expect(logFor({ type: 'unknown', act: 'vote_poll', data: { groupTopic } })).toEqual([
-      '[board] in type=unknown act=vote_poll outcome=none topicType=string ' +
-        'shape={type:string,id:string,params:json{?:number,poll_id:number,title:string}}',
-    ]);
-  });
-
-  it('describes the data of an unknown event that has no topic', () => {
-    expect(logFor({ type: 'unknown', act: 'new_act', data: { groupId: '987654321', votes: 7 } })).toEqual([
-      '[board] in type=unknown act=new_act outcome=none topicType=none shape={groupId:string,votes:number}',
-    ]);
-  });
-
-  it('masks free text in the act, the topic type and the field names', () => {
-    const groupTopic = { type: 'Lunch poll', 'user@example.com': 1, 'Pho bo': 2, voteCount: 3 };
-    expect(logFor({ type: 'unknown', act: 'vote by Alice', data: { groupTopic } })).toEqual([
-      '[board] in type=unknown act=? outcome=none topicType=string shape={type:string,?:number,?:number,voteCount:number}',
-    ]);
-  });
-
-  it('masks a topic type too large to be a type code', () => {
-    expect(logFor({ type: 'unknown', act: 'x', data: { groupTopic: { type: 987654321 } } })).toEqual([
-      '[board] in type=unknown act=x outcome=none topicType=number shape={type:number}',
-    ]);
-  });
-
-  it('stays silent for ordinary group events', () => {
-    expect(logFor({ type: 'join', act: 'join', data: { groupId: '987654321' } })).toEqual([]);
-  });
-});
-
 describe('ZaloClient poll API', () => {
   it('createPoll maps the settings and returns the normalized poll', async () => {
     const api = { createPoll: vi.fn().mockResolvedValue(DETAIL) };

@@ -1,7 +1,7 @@
 // Owner's Matrix polls → Zalo: poll.start creates a group poll, poll.response votes (empty =
 // unvote), poll.end locks. DMs are rejected with a notice; bridge-posted and replayed events
 // never loop back.
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EchoSuppressor } from '../echo-suppressor.ts';
 import { MappingStore } from '../mapping-store.ts';
 import { OutboundHandler } from '../outbound-handler.ts';
@@ -105,12 +105,19 @@ describe('OutboundHandler polls: create', () => {
   it('arms the echo guard before calling Zalo, so the update_board echo is skipped', async () => {
     const t = setup();
     t.zalo.createPoll.mockImplementationOnce(async () => {
-      expect(t.echo.consumePoll('g1')).toBe(true); // armed while the call is in flight
-      t.echo.expectPoll('g1');
+      expect(t.echo.consumePoll('g1', created.pollId)).toBe(true); // armed while the call is in flight
       return created;
     });
     await t.send(POLL_START, startContent());
-    expect(t.echo.consumePoll('g1')).toBe(true);
+    expect(t.echo.consumePoll('g1', created.pollId)).toBe(true); // the later chat message echo
+    expect(t.echo.consumePoll('g1', 99)).toBe(false);
+  });
+
+  it('leaves no guard behind once the poll is recorded, so a poll made on the phone is not swallowed', async () => {
+    const t = setup();
+    await t.send(POLL_START, startContent(), { event_id: '$poll' });
+    expect(t.store.getPollById(created.pollId)).not.toBeNull();
+    expect(t.echo.consumePoll('g1', 99)).toBe(false);
   });
 
   it('rejects a poll in a DM with a notice and never calls Zalo', async () => {
@@ -126,7 +133,7 @@ describe('OutboundHandler polls: create', () => {
     t.zalo.createPoll.mockRejectedValueOnce(new Error('rate limited'));
     await t.send(POLL_START, startContent(), { event_id: '$poll' });
     expect(t.notices()[0]).toContain('rate limited');
-    expect(t.echo.consumePoll('g1')).toBe(false);
+    expect(t.echo.consumePoll('g1', created.pollId)).toBe(false);
     expect(t.store.getPollByEventId('$poll')).toBeNull();
 
     await t.send(POLL_START, startContent(), { event_id: '$poll' }); // same event, redelivered
@@ -193,6 +200,115 @@ describe('OutboundHandler polls: vote', () => {
     t.store.closePoll(7);
     await t.send(POLL_RESPONSE, buildPollResponse('$poll', ['uuid-a']));
     expect(t.zalo.votePoll).not.toHaveBeenCalled();
+  });
+});
+
+describe('OutboundHandler polls: vote on an unstable network', () => {
+  /** what undici throws when the connection to Zalo stalls or drops */
+  const networkError = () =>
+    new TypeError('fetch failed', { cause: Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' }) });
+  const vote = (t: ReturnType<typeof setup>, answers: string[], eventId: string) =>
+    t.send(POLL_RESPONSE, buildPollResponse('$poll', answers), { event_id: eventId });
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('sends the vote again after a dropped connection, without a notice', async () => {
+    const t = setup();
+    t.seedPoll();
+    t.zalo.votePoll.mockRejectedValueOnce(networkError());
+    const sent = vote(t, ['uuid-a'], '$v1');
+    await vi.runAllTimersAsync();
+    await sent;
+    expect(t.zalo.votePoll.mock.calls).toEqual([
+      [7, [11]],
+      [7, [11]],
+    ]);
+    expect(t.store.getPollById(7)!.votes).toEqual({ me: [11] });
+    expect(t.notices()).toEqual([]);
+  });
+
+  it('gives up after three attempts, restores the vote, and names the network cause in the notice and log', async () => {
+    const t = setup();
+    t.seedPoll();
+    t.store.setPollVotes(7, { me: [12] });
+    t.zalo.votePoll.mockImplementation(async () => {
+      throw networkError();
+    });
+    const sent = vote(t, ['uuid-a'], '$v1');
+    await vi.runAllTimersAsync();
+    await sent;
+    expect(t.zalo.votePoll).toHaveBeenCalledTimes(3);
+    expect(t.store.getPollById(7)!.votes).toEqual({ me: [12] });
+    expect(t.notices()).toHaveLength(1);
+    expect(t.notices()[0]).toContain('ECONNRESET');
+    expect(vi.mocked(console.warn).mock.calls.flat().join(' ')).toContain('ECONNRESET');
+  });
+
+  it('does not repeat a vote that Zalo refused', async () => {
+    const t = setup();
+    t.seedPoll();
+    t.zalo.votePoll.mockRejectedValue(new Error('poll locked'));
+    const sent = vote(t, ['uuid-a'], '$v1');
+    await vi.runAllTimersAsync();
+    await sent;
+    expect(t.zalo.votePoll).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops the retry of an older vote once the owner votes again', async () => {
+    const t = setup();
+    t.seedPoll();
+    t.zalo.votePoll.mockRejectedValueOnce(networkError());
+    const first = vote(t, ['uuid-a'], '$v1');
+    await vi.advanceTimersByTimeAsync(0); // the first attempt failed, its retry is waiting
+    const second = vote(t, ['uuid-b'], '$v2');
+    await vi.runAllTimersAsync();
+    await Promise.all([first, second]);
+    expect(t.zalo.votePoll.mock.calls).toEqual([
+      [7, [11]],
+      [7, [12]],
+    ]);
+    expect(t.store.getPollById(7)!.votes).toEqual({ me: [12] });
+    expect(t.notices()).toEqual([]);
+  });
+
+  it('restores the last delivered vote when an older and a newer vote both fail', async () => {
+    const t = setup();
+    t.seedPoll();
+    t.zalo.votePoll.mockImplementation(async () => {
+      throw networkError();
+    });
+    const first = vote(t, ['uuid-a'], '$v1');
+    await vi.advanceTimersByTimeAsync(0);
+    const second = vote(t, ['uuid-b'], '$v2');
+    await vi.runAllTimersAsync();
+    await Promise.all([first, second]);
+    expect(t.store.getPollById(7)!.votes).toEqual({});
+    expect(t.notices()).toHaveLength(1);
+  });
+
+  it('never has two votes for one poll in flight, so Zalo gets them in order', async () => {
+    const t = setup();
+    t.seedPoll();
+    let finishFirst!: () => void;
+    t.zalo.votePoll.mockImplementationOnce(
+      () => new Promise<undefined>((resolve) => (finishFirst = () => resolve(undefined))),
+    );
+    const first = vote(t, ['uuid-a'], '$v1');
+    await vi.advanceTimersByTimeAsync(0);
+    const second = vote(t, ['uuid-b'], '$v2');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.zalo.votePoll).toHaveBeenCalledTimes(1);
+    finishFirst();
+    await Promise.all([first, second]);
+    expect(t.zalo.votePoll.mock.calls.at(-1)).toEqual([7, [12]]);
+    expect(t.store.getPollById(7)!.votes).toEqual({ me: [12] });
   });
 });
 

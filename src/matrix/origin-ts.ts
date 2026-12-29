@@ -24,6 +24,25 @@ export function withOriginTimestamp<T>(ts: number, fn: () => T, txnKey?: string)
   return originTs.run({ ts, txnKey, sent: 0 }, fn);
 }
 
+/**
+ * Runs one named step of the surrounding {@link withOriginTimestamp} work with transaction ids
+ * of its own. Use it when a retry can skip sends that already succeeded: numbering alone would
+ * then give a later send the id of an earlier one, and the homeserver would drop it.
+ * Outside such work it only runs `fn`.
+ *
+ * @param step - Names the send, content included when that can differ between tries.
+ * @param fn - The work of this step.
+ * @param atMessageTime - False when the message's time is not the time of this send (it is
+ *   left out then).
+ * @returns What `fn` returns.
+ */
+export function withOriginStep<T>(step: string, fn: () => T, atMessageTime: boolean): T {
+  const scope = originTs.getStore();
+  if (!scope) return fn();
+  const txnKey = scope.txnKey === undefined ? undefined : `${scope.txnKey}-${step}`;
+  return originTs.run({ ts: atMessageTime ? scope.ts : 0, txnKey, sent: 0 }, fn);
+}
+
 /** The `MatrixClient` methods {@link installOriginTimestamp} uses. */
 export type TimestampedClient = {
   sendRawEvent(roomId: string, type: string, content: unknown): Promise<string>;

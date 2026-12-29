@@ -23,6 +23,8 @@ export class EchoSuppressor {
   // Outbound images have neither a pre-send msgId nor a known CDN url, so guard by
   // a per-thread "image just sent" window: threadId → array of send expiries
   private readonly pendingImages = new Map<string, number[]>();
+  /** Polls created from Beeper whose first echo has consumed its guard. */
+  private readonly echoedPolls = new Set<number>();
 
   /**
    * Arm BEFORE sending an image (we don't yet know its msgId or CDN url).
@@ -135,9 +137,23 @@ export class EchoSuppressor {
     this.cancel(threadId, POLL_CREATE_KEY);
   }
 
-  /** True (and consumed) when this own poll event is the echo of a poll created from Beeper. */
-  consumePoll(threadId: string): boolean {
-    return this.consume(threadId, POLL_CREATE_KEY);
+  /**
+   * Call once a created poll is recorded: from then on its echoes are recognised by the stored
+   * mapping, so a guard no echo has used is disarmed before it can swallow another poll.
+   */
+  settlePoll(threadId: string, pollId: number): void {
+    if (!this.echoedPolls.has(pollId)) this.cancelPoll(threadId);
+  }
+
+  /**
+   * True when this own poll event is the echo of a poll created from Beeper. Zalo echoes a poll
+   * twice (board event and chat message): the first echo consumes the guard, later ones match by id.
+   */
+  consumePoll(threadId: string, pollId: number): boolean {
+    if (this.echoedPolls.has(pollId)) return true;
+    if (!this.consume(threadId, POLL_CREATE_KEY)) return false;
+    this.echoedPolls.add(pollId);
+    return true;
   }
 }
 

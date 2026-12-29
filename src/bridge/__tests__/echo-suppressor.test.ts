@@ -53,22 +53,36 @@ describe('EchoSuppressor', () => {
     expect(echo.consumeImage('t1')).toBe(false);
   });
 
-  it('swallows the self poll echo of a poll created from Beeper exactly once, per thread', () => {
+  it('swallows every echo of the one poll created from Beeper, per thread', () => {
     const echo = new EchoSuppressor();
     echo.expectPoll('g1');
-    expect(echo.consumePoll('g2')).toBe(false);
-    expect(echo.consumePoll('g1')).toBe(true);
-    expect(echo.consumePoll('g1')).toBe(false);
+    expect(echo.consumePoll('g2', 7)).toBe(false);
+    expect(echo.consumePoll('g1', 7)).toBe(true); // board event
+    expect(echo.consumePoll('g1', 7)).toBe(true); // chat message of the same poll
+    expect(echo.consumePoll('g1', 8)).toBe(false);
+  });
+
+  it('settles a created poll: disarms its guard when no echo came yet, and only then', () => {
+    const echo = new EchoSuppressor();
+    echo.expectPoll('g1');
+    echo.settlePoll('g1', 7);
+    expect(echo.consumePoll('g1', 8)).toBe(false);
+
+    echo.expectPoll('g1'); // poll 9, echoed before its response
+    echo.expectPoll('g1'); // poll 10, still in flight
+    expect(echo.consumePoll('g1', 9)).toBe(true);
+    echo.settlePoll('g1', 9);
+    expect(echo.consumePoll('g1', 10)).toBe(true);
   });
 
   it('disarms a failed poll creation and keeps poll guards apart from text guards', () => {
     const echo = new EchoSuppressor();
     echo.expectPoll('g1');
     echo.cancelPoll('g1');
-    expect(echo.consumePoll('g1')).toBe(false);
+    expect(echo.consumePoll('g1', 7)).toBe(false);
     echo.expectPoll('g1');
     expect(echo.consume('g1', ' poll-create')).toBe(false);
-    expect(echo.consumePoll('g1')).toBe(true);
+    expect(echo.consumePoll('g1', 7)).toBe(true);
   });
 
   it('never lets message text consume an internal guard', () => {
@@ -78,7 +92,7 @@ describe('EchoSuppressor', () => {
     for (const text of ['poll-create', 'reaction-removal:m1', ' poll-create', '\\0poll-create']) {
       expect(echo.consume('g1', text)).toBe(false);
     }
-    expect(echo.consumePoll('g1')).toBe(true);
+    expect(echo.consumePoll('g1', 7)).toBe(true);
     expect(echo.consumeReactionRemoval('g1', 'm1')).toBe(true);
   });
 });

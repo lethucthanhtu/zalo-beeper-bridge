@@ -16,7 +16,7 @@ import { normalizeZaloMessage } from './event-normalizer.ts';
 import { normalizeFriendPinEvent, normalizeGroupPinEvent } from './pin-events.ts';
 import { normalizeGroupRenameEvent } from './group-name-events.ts';
 import { normalizeGroupPollEvent, normalizePollDetail } from './poll-events.ts';
-import { describeShape, installFrameTap, waitForFileDone } from './frame-tap.ts';
+import { installFrameTap, waitForFileDone } from './frame-tap.ts';
 import { ListenerManager } from './listener-manager.ts';
 import { RateLimiter } from './rate-limiter.ts';
 import type {
@@ -140,22 +140,6 @@ async function withSendTimeout<T>(promise: Promise<T>, step: string, ms = MEDIA_
   } finally {
     clearTimeout(timer);
   }
-}
-
-/**
- * Logs one group board event: its type, the bridge's outcome and, when nothing handled it,
- * the field names and types (never values, ids or titles).
- */
-function logBoardEvent(event: { type: string; act?: unknown; data?: unknown }, outcome: string): void {
-  const topic = (event.data as { groupTopic?: { type?: unknown } } | undefined)?.groupTopic;
-  const type = topic?.type;
-  // Zalo's type codes are small; a large number could be an id
-  const isTypeCode = typeof type === 'number' && Math.abs(type) < 100;
-  const topicType = type === undefined ? 'none' : isTypeCode ? type : typeof type;
-  // An unknown act names the event Zalo sent; anything but a plain protocol name is masked
-  const act = /^[a-z_]{1,40}$/.test(String(event.act)) ? String(event.act) : '?';
-  const shape = outcome === 'none' ? ` shape=${describeShape(topic ?? event.data, 3, { expandJson: true })}` : '';
-  console.log(`[board] in type=${event.type} act=${act} outcome=${outcome} topicType=${topicType}${shape}`);
 }
 
 /**
@@ -425,9 +409,6 @@ export class ZaloClient extends EventEmitter<ZaloClientEvents> {
       if (poll) this.emit('poll', poll);
       const rename = normalizeGroupRenameEvent(groupEvent);
       if (rename) this.emit('group-rename', rename);
-      // Diagnostic: polls reach Beeper only through board events; shows which ones arrive and which are dropped
-      if (/board|topic|remind|unknown/.test(groupEvent.type))
-        logBoardEvent(groupEvent, pin ? 'pin' : poll ? 'poll' : rename ? 'rename' : 'none');
     });
     listener.on('friend_event', (friendEvent) => {
       const pin = normalizeFriendPinEvent(friendEvent);
