@@ -134,6 +134,20 @@ describe('InboundHandler in an encrypted room', () => {
     expect(t.encrypted.map((e) => e.content.msgtype)).toEqual(['m.notice', 'm.notice']);
   });
 
+  it('logs the field names and types of an unsupported card, never its values', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const t = setup();
+    const params = '{"pollId":4242,"title":"Lunch?","5556667":1}';
+    await t.process(
+      { kind: 'unsupported', msgType: 'group.poll' },
+      { quotable: { content: { title: 'Ann voted', action: 'vote', params } } as never },
+    );
+    expect(warn.mock.calls.map((call) => String(call[0]))).toEqual([
+      '[bridge] unsupported Zalo msgType group.poll (content keys: title,action,params, action: vote, ' +
+        'params: json{?:number,pollId:number,title:string})',
+    ]);
+  });
+
   it('keeps the call tile action inside the ciphertext', async () => {
     const t = setup();
     await t.process({

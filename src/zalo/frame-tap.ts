@@ -50,17 +50,25 @@ const TRACE = process.env.ZALO_WS_TRACE === '1';
 
 /**
  * Structure of a decoded payload — key names, types and array sizes, never values.
- * Used to diagnose unknown cmds in logs without leaking message content.
+ * Used to diagnose unknown cmds in logs without leaking message content. A key
+ * that is not a plain field name can be an id or text, so it prints as `?`.
  *
  * @param depth how many object/array levels to expand before printing `{…}`
  */
-function describeShape(value: unknown, depth = 3, opts: { expandJson?: boolean; smallInts?: boolean } = {}): string {
+export function describeShape(
+  value: unknown,
+  depth = 3,
+  opts: { expandJson?: boolean; smallInts?: boolean } = {},
+): string {
   if (Array.isArray(value))
     return `[${value.length}]${value.length && depth > 0 ? describeShape(value[0], depth - 1, opts) : ''}`;
   if (value && typeof value === 'object') {
     if (depth <= 0) return '{…}';
     return `{${Object.entries(value)
-      .map(([key, nestedValue]) => `${key}:${describeShape(nestedValue, depth - 1, opts)}`)
+      .map(
+        ([key, nestedValue]) =>
+          `${/^[A-Za-z_]\w{0,39}$/.test(key) ? key : '?'}:${describeShape(nestedValue, depth - 1, opts)}`,
+      )
       .join(',')}}`;
   }
   // JSON packed in a string (voip control `data`) — describe what it holds

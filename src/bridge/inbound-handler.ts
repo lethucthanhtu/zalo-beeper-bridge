@@ -25,6 +25,7 @@ import { PinBubbleGuard } from './pin-guard.ts';
 import type { PortalManager } from './portal-manager.ts';
 import type { PuppetRegistry } from './puppet-registry.ts';
 import type { ZaloMessage, ZaloPinEvent, ZaloPoll, ZaloPollEvent } from '../zalo/types.ts';
+import { describeShape } from '../zalo/frame-tap.ts';
 import { errorMessage } from '../error-message.ts';
 import { withOriginTimestamp } from '../matrix/origin-ts.ts';
 
@@ -441,7 +442,12 @@ export class InboundHandler {
           // `action` is Zalo's card kind (an identifier like 'recommened.link'), not user content
           const action = raw && typeof raw === 'object' ? (raw as { action?: unknown }).action : undefined;
           const actionNote = typeof action === 'string' ? `, action: ${action.slice(0, 64)}` : '';
-          console.warn(`[bridge] unsupported Zalo msgType ${msg.content.msgType} (content keys: ${keys}${actionNote})`);
+          // `params` is a JSON string on cards; its shape shows whether e.g. a poll card carries a poll id
+          const params = raw && typeof raw === 'object' ? (raw as { params?: unknown }).params : undefined;
+          const paramsNote = params ? `, params: ${describeShape(params, 3, { expandJson: true })}` : '';
+          console.warn(
+            `[bridge] unsupported Zalo msgType ${msg.content.msgType} (content keys: ${keys}${actionNote}${paramsNote})`,
+          );
         }
         const sent = await intent.sendMessage(portal.room_id, {
           msgtype: 'm.notice',

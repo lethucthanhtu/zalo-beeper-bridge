@@ -12,6 +12,11 @@ This repository is a fork of
 
 ### Added
 
+- Group poll diagnostic log. Every group board event writes one
+  `[board] in type=… act=… outcome=… topicType=…` line, with the field names and types when the
+  bridge does not handle it, and the "unsupported Zalo msgType" line now also shows the field
+  names and types inside `params`. Never ids, titles or votes. This is to find why group polls
+  arrive as "unsupported message" notices and not as Beeper polls.
 - Reaction diagnostic log. Every reaction Zalo sends writes one
   `[reaction] in group=… self=… own=… icon=… outcome=… via=…` line (and `[reaction] in dropped=no-target-id`
   when the event has no target or sender id), flags only, never ids, names or the icon. This is to
