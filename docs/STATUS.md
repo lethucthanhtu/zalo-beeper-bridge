@@ -1,9 +1,14 @@
 # Status
 
-Updated 2026-12-27 by the project manager.
+Updated 2026-12-29 by the project manager.
 
-## Live state (checked 2026-12-25 22:29)
+## Live state (checked 2026-12-29 21:32)
 
+- The released poll fix (PR #10, code of `bdf4149`) was deployed 2026-12-29 21:31 (+07): image `2ec2b89227be`, schema v12, no migration. It is the vote-retry version below without the diagnostic log. Healthy, 0 restarts, sources in the container match the branch. Rollback set: local git tag `rollback/pre-poll-release` (`884067c`; the replaced image `6a45582c902a` was built from uncommitted changes on top of it), image tag `rollback-pre-poll-release`, `/data/bridge.db.bak-pre-poll-release`.
+- Rollback images kept (2026-12-29, owner's choice): `pre-poll-release`, `pre-vote-retry`, `pre-poll-fix`, `pre-poll-log`. The older image tags named in this file were deleted; to go back further, rebuild from the `rollback/*` git tag. The database backups are all kept.
+- `fix/group-poll-messages` (`301591a`) was deployed 2026-12-29 18:53 (+07): image `1d75e4d87031`, schema v12, no migration. It only added a diagnostic log for group polls, since removed. Rollback set: local git tag `rollback/pre-poll-log`, image tag `rollback-pre-poll-log`, `/data/bridge.db.bak-pre-poll-log`.
+- The group poll fix (same branch) was deployed for a live test 2026-12-29 20:06 (+07): image `528813cd3110`, no migration. It turns `group.poll` chat messages into real polls, using the `pollId` in their `params`. Confirmed 2026-12-29 20:13 with a real poll: its failed create message was put back in the retry queue (backup `/data/bridge.db.bak-pre-poll-rebuild`) and posted as a poll with its original time, 5 options and 12 votes. Two votes cast in Beeper at 20:13:59 and 20:14:32 did not reach Zalo. About 10 s after each, the bridge posted a notice whose length fits `fetch failed`, while other requests timed out too (20:14 to 20:16), so a slow network is the likely cause, not proven. Measured later (20:55): connections to Zalo stall for up to 9 s from both the container and Windows while Cloudflare stays under 40 ms, and one unauthenticated test request to the vote address failed with `fetch failed` (ECONNRESET). A vote retry (three attempts, newest vote wins, errors logged) was deployed on 2026-12-29 at 21:14 (image `6a45582c902a`; rollback set `pre-vote-retry`). The owner confirmed on 2026-12-29 that a vote from Beeper works; that vote needed no retry, so the retry itself is covered by tests only. Rollback set: local git tag `rollback/pre-poll-fix`, image tag `rollback-pre-poll-fix`, `/data/bridge.db.bak-pre-poll-fix`.
+- Compose provider: Docker Desktop's `docker-compose` is no longer on this PC. Before `podman compose`, set `PODMAN_COMPOSE_PROVIDER=E:\Applications\docker-compose\docker-compose.exe` (official standalone 5.1.4).
 - `fix/owner-double-puppet` (`e9fe6d4`, `90e76b8`) was deployed 2026-12-24 21:21 (+07): image `ca8519c27258`, schema v12, no migration. Rollback set: local git tag `rollback/pre-owner-dp`, image tag `rollback-pre-owner-dp`, `/data/bridge.db.bak-pre-owner-dp`. Merged into `main` by fast-forward on 2026-12-25 (PR #8).
 - Checked 2026-12-25 22:29 (+07): healthy, 0 restarts. Since the deploy: 386 messages from Zalo (47 photos), 13 from Beeper, 0 stored failures.
 - The Podman VM has 4 GB RAM and 2 CPUs since 2026-12-24 21:14 (was 2 GB and 1 CPU), set in `.wslconfig`.
@@ -17,7 +22,7 @@ Updated 2026-12-27 by the project manager.
 - Owner request 2026-12-27: build and publish the image on GitHub, as a fork already does. Owner's choices: build on every green push to `main`, public image.
 - Job `image` in `.github/workflows/ci.yml` runs only on `main` of this repository, after `check` and `docs` pass. It pushes `ghcr.io/lethucthanhtu/zalo-beeper-bridge` for amd64 and arm64 with the tags `latest` and `sha-<7>`.
 - `latest` moves only if the commit of the run is still the tip of `main` at the tag step, so an older run never overwrites a newer image. If a newer commit lands during a run and then fails CI, the older green commit gets only its `sha-` tag, and `latest` moves again at the next green push.
-- GitHub creates a new package as private. Set it to Public once in the package settings after the first publish, then check with a pull that is not logged in.
+- The GHCR package is public (checked 2026-12-29 with a request that was not logged in).
 - `.dockerignore` now also keeps nested configs, databases and keys out of the build context.
 - Not tested: running the image on an arm64 machine.
 - The live container still runs the locally built image; this change does not touch it.

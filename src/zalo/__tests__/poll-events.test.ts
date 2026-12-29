@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeGroupPollEvent, normalizePollDetail } from '../poll-events.ts';
+import { normalizeGroupPollEvent, normalizePollDetail, normalizePollMessage } from '../poll-events.ts';
+import type { ZaloMessage } from '../types.ts';
 
 // Synthetic fixtures shaped after the zca-js GroupEvent / TGroupEventBoard type definitions.
 const topic = (over: Record<string, unknown> = {}) => ({
@@ -105,4 +106,53 @@ describe('normalizePollDetail', () => {
       expect(normalizePollDetail(value)).toBeNull();
     },
   );
+});
+
+describe('normalizePollMessage', () => {
+  // Assumed shape: `params` with a poll id, like the board topic. Not confirmed by a real payload yet.
+  const pollMessage = (action: string, over: Partial<ZaloMessage> = {}, params: unknown = { pollId: 4242 }) =>
+    ({
+      msgId: 'm1',
+      threadId: 'g1',
+      threadType: 'group',
+      senderId: 'u3',
+      timestamp: 1,
+      isSelf: false,
+      content: { kind: 'unsupported', msgType: 'group.poll' },
+      quotable: { content: { title: '', action, params: JSON.stringify(params) } },
+      ...over,
+    }) as ZaloMessage;
+
+  it('maps a create message, with the sender as creator', () => {
+    expect(normalizePollMessage(pollMessage('create', {}, { pollId: '4242', title: 'Lunch?' }))).toEqual({
+      threadId: 'g1',
+      action: 'update',
+      actorId: 'u3',
+      creatorId: 'u3',
+      isSelf: false,
+      pollId: 4242,
+      title: 'Lunch?',
+    });
+  });
+
+  it('does not take a voter for the creator', () => {
+    expect(normalizePollMessage(pollMessage('vote', { isSelf: true }))).toMatchObject({
+      actorId: 'u3',
+      creatorId: undefined,
+      isSelf: false,
+    });
+  });
+
+  it('marks only a poll the account created itself as self', () => {
+    expect(normalizePollMessage(pollMessage('create', { isSelf: true }))).toMatchObject({ isSelf: true });
+  });
+
+  it.each([
+    ['no poll id', pollMessage('vote', {}, { title: 'x' })],
+    ['no raw content', pollMessage('vote', { quotable: undefined })],
+    ['a direct message', pollMessage('vote', { threadType: 'user' })],
+    ['another message type', pollMessage('vote', { content: { kind: 'unsupported', msgType: 'chat.other' } })],
+  ])('returns null for %s', (_label, msg) => {
+    expect(normalizePollMessage(msg)).toBeNull();
+  });
 });

@@ -25,6 +25,7 @@ import { PinBubbleGuard } from './pin-guard.ts';
 import type { PortalManager } from './portal-manager.ts';
 import type { PuppetRegistry } from './puppet-registry.ts';
 import type { ZaloMessage, ZaloPinEvent, ZaloPoll, ZaloPollEvent } from '../zalo/types.ts';
+import { normalizePollMessage } from '../zalo/poll-events.ts';
 import { errorMessage } from '../error-message.ts';
 import { withOriginTimestamp } from '../matrix/origin-ts.ts';
 
@@ -212,7 +213,40 @@ export class InboundHandler {
    */
   handlePoll(event: ZaloPollEvent): void {
     if (!this.deps.store.getPortalByThread(event.threadId)) return; // never create a portal for a poll
-    this.enqueue(event.threadId, `poll ${event.action} ${event.pollId}`, () => this.polls.process(event));
+    this.enqueue(event.threadId, `poll ${event.action} ${event.pollId}`, async () => {
+      await this.polls.process(event);
+    });
+  }
+
+  /**
+   * Bridges a `group.poll` chat message as poll events instead of a message of its own.
+   *
+   * @returns false when it is not a poll message or the poll cannot be shown; the caller then
+   * posts the "not supported" notice. A failed first attempt throws, so the message is retried;
+   * a failed retry returns false, so a poll Zalo no longer serves still leaves a trace.
+   */
+  private async processPollMessage(msg: ZaloMessage, portal: PortalRow, isRetry: boolean): Promise<boolean> {
+    const event = normalizePollMessage(msg);
+    if (!event) return false;
+    try {
+      // On a retry a poll guard in the thread belongs to another poll: do not consume it
+      if (!(await this.polls.process({ ...event, isSelf: event.isSelf && !isRetry }))) return false;
+    } catch (err) {
+      if (!isRetry) throw err;
+      console.warn(`[bridge] poll message ${msg.msgId} failed again, posting a notice:`, errorMessage(err));
+      return false;
+    }
+    this.deps.store.recordMessage(
+      msg.msgId,
+      portal.room_id,
+      null,
+      'inbound',
+      msg.quotable ? JSON.stringify(msg.quotable) : null,
+      msg.cliMsgId ?? null,
+      msg.senderId,
+      msg.rawMsgType ?? null,
+    );
+    return true;
   }
 
   /** Appends a task to the thread's chain; failures are logged, never thrown. */
@@ -345,6 +379,11 @@ export class InboundHandler {
     if (msg.content.kind === 'notice') {
       await this.processNotice(msg, portal);
       timer.lap('notice');
+      return;
+    }
+
+    if (await this.processPollMessage(msg, portal, isRetry)) {
+      timer.lap('poll');
       return;
     }
 

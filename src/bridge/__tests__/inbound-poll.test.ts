@@ -6,8 +6,9 @@ import { InboundHandler } from '../inbound-handler.ts';
 import { MappingStore } from '../mapping-store.ts';
 import { SELF_BRIDGE_MARKER } from '../self-bridge.ts';
 import { DOUBLE_PUPPET_SOURCE_KEY } from '../../matrix/history-encryption.ts';
+import { installOriginTimestamp, type TimestampedClient } from '../../matrix/origin-ts.ts';
 import { POLL_END, POLL_RESPONSE, POLL_START } from '../poll-content.ts';
-import type { ZaloPoll, ZaloPollEvent } from '../../zalo/types.ts';
+import type { ZaloMessage, ZaloPoll, ZaloPollEvent } from '../../zalo/types.ts';
 
 const OWNER = '@owner:beeper.com';
 const ROOM = '!group:x';
@@ -58,7 +59,11 @@ function setup() {
       ensurePuppet: vi.fn(async (uid: string) => ghostOf(uid)),
       intentFor: vi.fn((uid: string) => ghostOf(uid)),
     },
-    portals: { ensureGhostInRoom: vi.fn(async () => undefined), ensureBotInRoom: vi.fn(async () => undefined) },
+    portals: {
+      ensureGhostInRoom: vi.fn(async () => undefined),
+      ensureBotInRoom: vi.fn(async () => undefined),
+      getOrCreatePortal: vi.fn(async () => store.getPortalByThread('g1')),
+    },
     echo: new EchoSuppressor(),
     ownerUserId: OWNER,
     mediaMaxBytes: 1,
@@ -84,7 +89,39 @@ function setup() {
     handler.handlePoll(e);
     await vi.waitFor(() => expect(queues().size).toBe(0));
   };
-  return { store, deps, bot, owner, ghostOf, ghosts, poll, event, run };
+  /** Delivers a `group.poll` chat message and waits until it is bridged. */
+  const runMessage = async (action: string, over: Partial<ZaloMessage> = {}, params: unknown = { pollId: 7 }) => {
+    const msgId = over.msgId ?? 'm1';
+    handler.handle({
+      msgId,
+      threadId: 'g1',
+      threadType: 'group',
+      senderId: 'u2',
+      timestamp: 1,
+      isSelf: false,
+      content: { kind: 'unsupported', msgType: 'group.poll' },
+      rawMsgType: 'group.poll',
+      quotable: {
+        content: { action, params: JSON.stringify(params) },
+        msgType: 'group.poll',
+        propertyExt: null,
+        uidFrom: over.senderId ?? 'u2',
+        msgId,
+        cliMsgId: 'c1',
+        ts: '1',
+        ttl: 0,
+      },
+      ...over,
+    });
+    await vi.waitFor(() => expect(queues().size).toBe(0));
+  };
+  /** Every event type sent into the room, notices included as 'notice'. */
+  const sent = () =>
+    [bot, owner, ...ghosts.values()].flatMap((intent) => [
+      ...intent.sendEvent.mock.calls.map((call) => call[1]),
+      ...intent.sendMessage.mock.calls.map(() => 'notice'),
+    ]);
+  return { store, deps, bot, owner, ghostOf, ghosts, poll, event, run, runMessage, sent, handler };
 }
 
 describe('InboundHandler polls: creation', () => {
@@ -306,5 +343,126 @@ describe('InboundHandler polls: end', () => {
     t.ghostOf('u2').sendEvent.mockRejectedValueOnce(new Error('M_FORBIDDEN'));
     await t.run(t.event({ action: 'remove' }));
     expect(t.bot.sendEvent.mock.calls[0]![1]).toBe(POLL_END);
+  });
+});
+
+describe('InboundHandler polls: group.poll chat messages', () => {
+  it('posts a created poll as its creator, without a notice, and records the message', async () => {
+    const t = setup();
+    await t.runMessage('create');
+    expect(t.sent()).toEqual([POLL_START]);
+    expect(t.ghostOf('u2').sendEvent).toHaveBeenCalledTimes(1);
+
+    await t.runMessage('create'); // a replay of the same message
+    expect(t.deps.getPollDetail).toHaveBeenCalledTimes(1);
+  });
+
+  it('bridges a vote as a poll.response of the voter', async () => {
+    const t = setup();
+    await t.runMessage('create');
+    t.poll.current = basePoll({ options: [option(11, 'Pho', ['u3']), option(12, 'Bun')] });
+    await t.runMessage('vote', { msgId: 'm2', senderId: 'u3' });
+    expect(t.ghostOf('u3').sendEvent.mock.calls.map((call) => call[1])).toEqual([POLL_RESPONSE]);
+    expect(t.sent()).toEqual([POLL_START, POLL_RESPONSE]);
+  });
+
+  it('posts one poll when the board event and the chat message both arrive', async () => {
+    const t = setup();
+    await t.run(t.event());
+    await t.runMessage('create');
+    expect(t.sent()).toEqual([POLL_START]);
+  });
+
+  it('keeps the notice when the message has no poll id', async () => {
+    const t = setup();
+    await t.runMessage('create', {}, { title: 'Lunch?' });
+    expect(t.sent()).toEqual(['notice']);
+  });
+
+  it('keeps the notice when Zalo has no detail for an unknown poll', async () => {
+    const t = setup();
+    t.poll.current = null;
+    await t.runMessage('create');
+    expect(t.sent()).toEqual(['notice']);
+  });
+
+  it('retries an update of a shown poll when Zalo has no detail, so the vote is not lost', async () => {
+    const t = setup();
+    await t.runMessage('create');
+    t.poll.current = null;
+    await t.runMessage('vote', { msgId: 'm2', senderId: 'u3' });
+    expect(t.sent()).toEqual([POLL_START]);
+    expect(t.store.hasMessage('m2')).toBe(false);
+
+    t.poll.current = basePoll({ options: [option(11, 'Pho', ['u3']), option(12, 'Bun')] });
+    expect(await t.handler.retryFailed('m2')).toMatchObject({ status: 'posted' });
+    expect(t.sent()).toEqual([POLL_START, POLL_RESPONSE]);
+  });
+
+  it('gives each poll send its own transaction id across a retry, and only poll.start the message time', async () => {
+    const t = setup();
+    const requests: { type: string; txnId: string; ts: unknown }[] = [];
+    let failEnd = true;
+    const client: TimestampedClient = {
+      sendRawEvent: async () => '$outside-a-scope',
+      doRequest: async (_method, path, qs) => {
+        const [type, txnId] = path.split('/').slice(-2).map(decodeURIComponent) as [string, string];
+        if (type === POLL_END && failEnd) throw new Error('homeserver down');
+        requests.push({ type, txnId, ts: qs?.ts });
+        return { event_id: `$e${requests.length}` };
+      },
+    };
+    const restore = installOriginTimestamp(client);
+    try {
+      for (const intent of [t.bot, t.owner, t.ghostOf('u2'), t.ghostOf('u3')]) {
+        intent.sendEvent.mockImplementation(async (room, type, content) => ({
+          event_id: await client.sendRawEvent(room, type, content),
+        }));
+      }
+      t.poll.current = basePoll({ closed: true, options: [option(11, 'Pho', ['u3']), option(12, 'Bun')] });
+      await t.runMessage('create'); // start and vote arrive, both tries of the end fail
+      failEnd = false;
+      await t.handler.retryFailed('m1');
+    } finally {
+      restore();
+    }
+    expect(requests.map(({ type, ts }) => [type, ts])).toEqual([
+      [POLL_START, 1],
+      [POLL_RESPONSE, undefined],
+      [POLL_END, undefined],
+    ]);
+    expect(new Set(requests.map((request) => request.txnId)).size).toBe(3);
+    for (const { txnId } of requests) expect(txnId).toMatch(/^zalo-m1-/);
+  });
+
+  it('skips both echoes of a poll created from Beeper, but not another poll', async () => {
+    const t = setup();
+    t.poll.current = basePoll({ creatorId: 'me' });
+    t.deps.echo.expectPoll('g1');
+    await t.run(t.event({ isSelf: true, actorId: 'me', creatorId: 'me' }));
+    await t.runMessage('create', { isSelf: true, senderId: 'me' });
+    expect(t.sent()).toEqual([]);
+
+    t.poll.current = basePoll({ pollId: 8, creatorId: 'me' });
+    await t.runMessage('create', { msgId: 'm2', isSelf: true, senderId: 'me' }, { pollId: 8 });
+    expect(t.sent()).toEqual([POLL_START]);
+  });
+
+  it('retries a failed detail read, then falls back to the notice', async () => {
+    const t = setup();
+    t.deps.getPollDetail.mockRejectedValue(new Error('Zalo down'));
+    await t.runMessage('create');
+    expect(t.sent()).toEqual([]);
+
+    expect(await t.handler.retryFailed('m1')).toMatchObject({ status: 'posted' });
+    expect(t.sent()).toEqual(['notice']);
+  });
+
+  it('posts the poll on a retry once the detail can be read', async () => {
+    const t = setup();
+    t.deps.getPollDetail.mockRejectedValueOnce(new Error('Zalo down'));
+    await t.runMessage('create');
+    await t.handler.retryFailed('m1');
+    expect(t.sent()).toEqual([POLL_START]);
   });
 });
